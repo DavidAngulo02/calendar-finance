@@ -23,6 +23,7 @@ interface AuthGateProps {
   vaultMode?: VaultMode
   envelope?: EncryptedEnvelope
   recoveryKey?: string
+  initialError?: string
   onAuthSuccess?: () => void
   onPasswordResetSuccess?: () => void
   onSetupVault?: (passphrase: string, includeDemos: boolean) => Promise<void>
@@ -38,6 +39,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   email,
   vaultMode,
   recoveryKey,
+  initialError,
   onAuthSuccess,
   onPasswordResetSuccess,
   onSetupVault,
@@ -61,8 +63,14 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   const [copied, setCopied] = useState(false)
   const [savedChecked, setSavedChecked] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(initialError || '')
   const [info, setInfo] = useState('')
+
+  React.useEffect(() => {
+    if (initialError) {
+      setError(initialError)
+    }
+  }, [initialError])
 
   const strength = cryptoEngine.evaluatePassphraseStrength(passphrase)
 

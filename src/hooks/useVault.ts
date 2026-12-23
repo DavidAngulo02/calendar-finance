@@ -25,6 +25,7 @@ export function useVault() {
   const [encryptedRows, setEncryptedRows] = useState<EncryptedEntryRow[]>([])
   const [settings, setSettings] = useState<VaultSettings>({ ...APP_CONFIG.defaultSettings })
   const [syncIndicator, setSyncIndicator] = useState<SyncIndicator>('idle')
+  const [authError, setAuthError] = useState('')
 
   // Sincronizar tema oscuro/claro y meta theme-color (iPhone Dynamic Island / Android bar)
   useEffect(() => {
@@ -44,10 +45,18 @@ export function useVault() {
       alert('Web Crypto API requiere HTTPS o localhost para cifrado E2EE.')
       return
     }
+    const urlError = vaultService.consumeAuthErrorFromUrl()
+    if (urlError) {
+      setAuthError(urlError)
+      setVault({ status: 'needs_auth' })
+      return
+    }
     if (vaultService.isPasswordRecoveryUrl()) {
+      setAuthError('')
       setVault({ status: 'password_recovery', email: '' })
       return
     }
+    setAuthError('')
     const result = await vaultService.bootstrap()
     if (result.kind === 'needs_auth') {
       setVault({ status: 'needs_auth' })
@@ -65,6 +74,7 @@ export function useVault() {
 
   useEffect(() => {
     const unsubscribe = vaultService.subscribeToPasswordRecovery((email) => {
+      setAuthError('')
       setVault({ status: 'password_recovery', email })
     })
     bootstrap()
@@ -288,7 +298,11 @@ export function useVault() {
   const signOut = useCallback(async () => {
     setEntries([])
     setEncryptedRows([])
-    if ((vault.status === 'unlocked' || vault.status === 'locked') && vault.mode === 'supabase') {
+    setAuthError('')
+    if (
+      vault.status === 'password_recovery' ||
+      ((vault.status === 'unlocked' || vault.status === 'locked') && vault.mode === 'supabase')
+    ) {
       await vaultService.signOut()
       setVault({ status: 'needs_auth' })
     } else {
@@ -314,6 +328,7 @@ export function useVault() {
     encryptedRows,
     settings,
     syncIndicator,
+    authError,
     bootstrap,
     setupVault,
     unlockVault,

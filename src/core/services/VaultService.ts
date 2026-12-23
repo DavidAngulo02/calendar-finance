@@ -246,6 +246,38 @@ export class VaultService {
     return hash.includes('type=recovery') || search.includes('type=recovery')
   }
 
+  public consumeAuthErrorFromUrl(): string | null {
+    if (typeof window === 'undefined') return null
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+    const searchParams = new URLSearchParams(window.location.search)
+    const errorCode = hashParams.get('error_code') || searchParams.get('error_code')
+    const error = hashParams.get('error') || searchParams.get('error')
+    const description =
+      hashParams.get('error_description') || searchParams.get('error_description')
+
+    if (!errorCode && !error && !description) return null
+
+    window.history.replaceState(null, '', window.location.pathname)
+
+    if (errorCode === 'otp_expired') {
+      return 'El enlace de recuperación expiró o ya fue utilizado. Solicita uno nuevo.'
+    }
+    if (error === 'access_denied') {
+      return 'El enlace de recuperación no es válido o expiró. Solicita uno nuevo.'
+    }
+    return description || 'No se pudo validar el enlace de recuperación. Solicita uno nuevo.'
+  }
+
+  public clearRecoveryUrl(): void {
+    if (typeof window === 'undefined') return
+    if (
+      window.location.hash.includes('type=recovery') ||
+      window.location.search.includes('type=recovery')
+    ) {
+      window.history.replaceState(null, '', window.location.pathname)
+    }
+  }
+
   public subscribeToPasswordRecovery(onRecovery: (email: string) => void): () => void {
     if (!isSupabaseConfigured || !supabase) return () => {}
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
@@ -268,12 +300,11 @@ export class VaultService {
     if (!supabase) throw new Error('Supabase no está configurado.')
     const { error } = await supabase.auth.updateUser({ password: newPassword })
     if (error) throw error
-    if (typeof window !== 'undefined' && window.location.hash.includes('type=recovery')) {
-      window.history.replaceState(null, '', window.location.pathname)
-    }
+    this.clearRecoveryUrl()
   }
 
   public async signOut(): Promise<void> {
+    this.clearRecoveryUrl()
     if (this.mode === 'supabase' && supabase) {
       await supabase.auth.signOut()
     }

@@ -230,7 +230,21 @@ VITE_SUPABASE_ANON_KEY=tu_anon_public_key
 1. Importa [`DavidAngulo02/calendar-finance`](https://github.com/DavidAngulo02/calendar-finance) en [vercel.com](https://vercel.com) (preset **Vite**, `vercel.json` ya está listo).
 2. Haz **Deploy** y agrega tu URL `https://tu-app.vercel.app` en Supabase → **Authentication → URL Configuration**.
 
-### 4. Instalar en iPhone o Android
+### 4. Configurar correos con Brevo (Custom SMTP gratis)
+El SMTP integrado de Supabase **solo envía a miembros de tu organización** y tiene un límite de **2 correos por hora** en todo el proyecto. Para que cualquier usuario pueda confirmar su cuenta o restablecer su contraseña (hasta **300 correos/día gratis**, sin dominio propio):
+
+1. Crea una cuenta gratuita en [brevo.com](https://www.brevo.com) y verifica tu correo remitente en **Senders, Domains & Dedicated IPs → Senders**.
+2. En **SMTP & API → SMTP**, copia tu `Login` y genera una `SMTP Key`.
+3. En **Supabase → Authentication → Emails → SMTP Settings**, activa **Enable Custom SMTP** y completa:
+   - **Host:** `smtp-relay.brevo.com`
+   - **Port:** `587`
+   - **Username:** tu `Login` SMTP de Brevo
+   - **Password:** tu `SMTP Key` de Brevo *(nunca la pongas en `.env` ni en Vercel)*
+   - **Sender email:** tu correo verificado en Brevo
+   - **Sender name:** `Calendar Finance`
+4. En **Supabase → Authentication → URL Configuration**, confirma que tu URL de producción (`https://tu-app.vercel.app`) esté en **Site URL** y en **Redirect URLs**.
+
+### 5. Instalar en iPhone o Android
 - **iPhone (Safari):** botón **Compartir** → **Agregar a pantalla de inicio**.
 - **Android (Chrome):** menú **⋮** → **Instalar aplicación**.
 

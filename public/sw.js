@@ -1,10 +1,16 @@
-const CACHE_NAME = 'calendar-finance-v1';
+const CACHE_NAME = 'calendar-finance-v2';
 const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -23,11 +29,21 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   // Never cache Supabase API requests (they contain auth tokens / encrypted vault payloads)
   if (url.hostname.endsWith('.supabase.co')) return;
+  // Never intercept or cache the Service Worker script itself
+  if (url.origin === self.location.origin && url.pathname === '/sw.js') return;
 
-  // Navigation requests: network-first with cached app shell fallback
+  // Navigation requests: network-first, updating cached app shell when online
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).catch(() => caches.match('/index.html'))
+      fetch(request)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone));
+          }
+          return res;
+        })
+        .catch(() => caches.match('/index.html'))
     );
     return;
   }

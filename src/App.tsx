@@ -1,8 +1,8 @@
-import React, { useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { BarChart3, CalendarDays, ListChecks, Lock, Plus, ShieldCheck } from 'lucide-react'
-import type { AppTab, SortMode } from './types'
-import { APP_CONFIG, recurrenceEngine } from './core'
+import { BarChart3, CalendarDays, ListChecks, ListFilter, Lock, Plus, Search, ShieldCheck } from 'lucide-react'
+import type { AppTab, OccurrenceItem, SortMode, SubscriptionEntry } from './types'
+import { APP_CONFIG, SubscriptionModel, recurrenceEngine } from './core'
 import { useVault } from './hooks/useVault'
 import { AuthGate } from './components/AuthGate'
 import { AnimatedCounter } from './components/AnimatedCounter'
@@ -13,6 +13,7 @@ import { EntryModal } from './components/EntryModal'
 import { AllEntriesView } from './components/AllEntriesView'
 import { StatsView } from './components/StatsView'
 import { VaultSettingsView } from './components/VaultSettingsView'
+import { UndoToast, type UndoToastState } from './components/UndoToast'
 
 export function App() {
   const {
@@ -21,6 +22,7 @@ export function App() {
     encryptedRows,
     settings,
     syncIndicator,
+    authError,
     bootstrap,
     setupVault,
     unlockVault,
@@ -46,6 +48,119 @@ export function App() {
   const [viewMonth, setViewMonth] = useState(now.getMonth())
   const [flipDirection, setFlipDirection] = useState(1)
   const [sortMode, setSortMode] = useState<SortMode>('date')
+  const [hidePaid, setHidePaid] = useState(false)
+  const [toast, setToast] = useState<UndoToastState | null>(null)
+  const toastTimerRef = useRef<number | null>(null)
+  const toastSeqRef = useRef(0)
+
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current)
+      toastTimerRef.current = null
+    }
+    setToast(null)
+  }, [])
+
+  const showToast = useCallback(
+    (message: string, onUndo?: () => void, actionLabel = 'Deshacer') => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current)
+      }
+      toastSeqRef.current += 1
+      setToast({ id: toastSeqRef.current, message, onUndo, actionLabel })
+      toastTimerRef.current = window.setTimeout(() => {
+        setToast(null)
+        toastTimerRef.current = null
+      }, 4800)
+    },
+    []
+  )
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+    }
+  }, [])
+
+  const handleTogglePaid = useCallback(
+    async (entryId: string, dateStr: string) => {
+      const target = entries.find((e) => e.id === entryId)
+      if (!target) return
+      const wasPaid = target.paidDates.includes(dateStr)
+      await togglePaid(entryId, dateStr)
+      showToast(
+        wasPaid ? `Pendiente: ${target.title}` : `Pagado: ${target.title}`,
+        () => {
+          togglePaid(entryId, dateStr).catch(() => {})
+        }
+      )
+    },
+    [entries, togglePaid, showToast]
+  )
+
+  const handleMarkAllPaid = useCallback(
+    async (dateStr: string, unpaidItems: OccurrenceItem[]) => {
+      const snapshots = unpaidItems.map((o) => o.entry)
+      for (const item of snapshots) {
+        const updated = new SubscriptionModel(item).togglePaid(dateStr).toJSON()
+        await saveEntry(updated)
+      }
+      showToast(
+        `Marcaste ${snapshots.length} ${snapshots.length === 1 ? 'pago' : 'pagos'} como pagados`,
+        () => {
+          Promise.all(snapshots.map((snap) => saveEntry(snap))).catch(() => {})
+        }
+      )
+    },
+    [saveEntry, showToast]
+  )
+
+  const handleToggleActive = useCallback(
+    async (entryId: string) => {
+      const target = entries.find((e) => e.id === entryId)
+      if (!target) return
+      const wasActive = target.active
+      await toggleActive(entryId)
+      showToast(
+        wasActive ? `Pausaste ${target.title}` : `Reanudaste ${target.title}`,
+        () => {
+          toggleActive(entryId).catch(() => {})
+        }
+      )
+    },
+    [entries, toggleActive, showToast]
+  )
+
+  const handleDeleteEntry = useCallback(
+    async (entryId: string) => {
+      const target = entries.find((e) => e.id === entryId)
+      if (!target) return
+      await deleteEntry(entryId)
+      showToast(`Eliminaste ${target.title}`, () => {
+        saveEntry(target).catch(() => {})
+      })
+    },
+    [entries, deleteEntry, saveEntry, showToast]
+  )
+
+  const handleDuplicateEntry = useCallback(
+    async (entry: SubscriptionEntry) => {
+      const nowIso = new Date().toISOString()
+      const duplicate: SubscriptionEntry = {
+        ...entry,
+        id: crypto.randomUUID(),
+        title: `${entry.title} (copia)`,
+        paidDates: [],
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      }
+      await saveEntry(duplicate)
+      showToast(`Duplicaste ${entry.title}`, () => {
+        deleteEntry(duplicate.id).catch(() => {})
+      })
+    },
+    [saveEntry, deleteEntry, showToast]
+  )
 
   const [selectedDateStr, setSelectedDateStr] = useState<string | null>(null)
   const [entryModalOpen, setEntryModalOpen] = useState(false)
@@ -139,7 +254,7 @@ export function App() {
   }
 
   if (vault.status === 'needs_auth') {
-    return <AuthGate mode="needs_auth" onAuthSuccess={bootstrap} />
+    return <AuthGate mode="needs_auth" initialError={authError} onAuthSuccess={bootstrap} />
   }
 
   if (vault.status === 'password_recovery') {
@@ -202,15 +317,49 @@ export function App() {
     <div className="min-h-dvh app-backdrop">
       <div className="mx-auto max-w-[460px] min-h-dvh flex flex-col px-4 pt-safe pb-nav-safe">
         <header className="flex items-center justify-between pt-2 pb-4">
-          <button
-            type="button"
-            onClick={() => setTab('vault')}
-            className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors hover:bg-black/5 dark:hover:bg-white/10"
-            title="Cifrado Zero-Knowledge activo"
-            style={{ background: 'var(--bg-pill)', color: 'var(--accent)' }}
-          >
-            <ShieldCheck className="w-[18px] h-[18px]" strokeWidth={2.2} />
-          </button>
+          {tab === 'calendar' ? (
+            <button
+              type="button"
+              onClick={() => {
+                setHidePaid((v) => {
+                  const next = !v
+                  showToast(next ? 'Mostrando solo pendientes' : 'Mostrando todos los pagos')
+                  return next
+                })
+              }}
+              aria-pressed={hidePaid}
+              aria-label={hidePaid ? 'Mostrar todos los pagos' : 'Ocultar pagos ya realizados'}
+              title={hidePaid ? 'Mostrando solo pendientes (toca para ver todos)' : 'Ocultar pagados'}
+              className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                hidePaid
+                  ? 'bg-emerald-500 text-zinc-950 shadow-sm shadow-emerald-500/25'
+                  : 'hover:bg-black/5 dark:hover:bg-white/10'
+              }`}
+              style={hidePaid ? undefined : { background: 'var(--bg-pill)', color: 'var(--text-secondary)' }}
+            >
+              <ListFilter className="w-[17px] h-[17px]" strokeWidth={2.2} />
+            </button>
+          ) : tab === 'list' ? (
+            <div
+              className="w-9 h-9 rounded-full flex items-center justify-center"
+              title="Cifrado Zero-Knowledge activo"
+              aria-label="Cifrado Zero-Knowledge activo"
+              style={{ background: 'var(--bg-pill)', color: 'var(--accent)' }}
+            >
+              <ShieldCheck className="w-[17px] h-[17px]" strokeWidth={2.2} />
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setTab('list')}
+              aria-label="Buscar pagos"
+              title="Buscar pagos"
+              className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors hover:bg-black/5 dark:hover:bg-white/10"
+              style={{ background: 'var(--bg-pill)', color: 'var(--text-secondary)' }}
+            >
+              <Search className="w-[16px] h-[16px]" strokeWidth={2.2} />
+            </button>
+          )}
 
           <div className="flex flex-col items-center">
             <h1 className="text-[16.5px] font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
@@ -283,8 +432,10 @@ export function App() {
                 title={isCurrentMonth ? 'Próximos' : `Pagos de ${APP_CONFIG.monthsEs[viewMonth]}`}
                 occurrences={monthOccurrences}
                 sortMode={sortMode}
+                hidePaid={hidePaid}
                 onSortChange={setSortMode}
-                onTogglePaid={togglePaid}
+                onTogglePaid={handleTogglePaid}
+                onDeleteEntry={handleDeleteEntry}
                 onEditEntry={openEditModal}
                 onAddNew={() => openAddModal()}
                 fallbackCurrency={settings.currency}
@@ -296,7 +447,8 @@ export function App() {
             <AllEntriesView
               entries={entries}
               onEditEntry={openEditModal}
-              onToggleActive={toggleActive}
+              onToggleActive={handleToggleActive}
+              onDeleteEntry={handleDeleteEntry}
               onAddNew={() => openAddModal()}
             />
           )}
@@ -370,7 +522,8 @@ export function App() {
         occurrences={selectedDayOccurrences}
         currency={settings.currency}
         onClose={() => setSelectedDateStr(null)}
-        onTogglePaid={togglePaid}
+        onTogglePaid={handleTogglePaid}
+        onMarkAllPaid={handleMarkAllPaid}
         onEditEntry={openEditModal}
         onAddForDate={openAddModal}
       />
@@ -383,8 +536,11 @@ export function App() {
         defaultReminderDays={settings.defaultReminderDays}
         onClose={() => setEntryModalOpen(false)}
         onSave={saveEntry}
-        onDelete={deleteEntry}
+        onDelete={handleDeleteEntry}
+        onDuplicate={handleDuplicateEntry}
       />
+
+      <UndoToast toast={toast} onDismiss={dismissToast} />
     </div>
   )
 }
