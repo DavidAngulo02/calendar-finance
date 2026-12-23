@@ -1,0 +1,63 @@
+import type { BillingCycle, CurrencyCode, ThemeMode, VaultSettings } from '../../types'
+
+export const APP_CONFIG = Object.freeze({
+  appName: 'Calendar Finance',
+  version: '1.0.0',
+  author: 'David Angulo',
+  githubUrl: 'https://github.com/DavidAngulo02/calendar-finance',
+  crypto: Object.freeze({
+    version: 1,
+    schemaVersion: 1,
+    kdfIterations: 600_000,
+    minKdfIterations: 100_000,
+    saltBytes: 32,
+    ivBytes: 12,
+    recoveryKeyLength: 24,
+    recoveryAlphabet: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789',
+  }),
+  storageKeys: Object.freeze({
+    localEnvelope: 'calendar_finance_e2ee_envelope_v1',
+    localEntries: 'calendar_finance_e2ee_entries_v1',
+    localEmail: 'calendar_finance_local_email_v1',
+    notifiedOccurrences: 'calendar_finance_notified_occurrences_v1',
+    localUserId: 'local-user',
+    localFallbackEmail: 'boveda-local@dispositivo',
+  }),
+  defaultSettings: Object.freeze<VaultSettings>({
+    currency: 'MXN',
+    theme: 'dark' as ThemeMode,
+    weekStartsOn: 1,
+    defaultReminderDays: 2,
+    notificationsEnabled: false,
+    autoLockMinutes: 0,
+    showPaidInHero: false,
+  }),
+  monthsEs: [
+    'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+    'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+  ] as const,
+  monthsShortEs: [
+    'ene', 'feb', 'mar', 'abr', 'may', 'jun',
+    'jul', 'ago', 'sep', 'oct', 'nov', 'dic',
+  ] as const,
+  weekdaysMonEs: ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'] as const,
+  weekdaysSunEs: ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'] as const,
+  dayNamesShortEs: ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'] as const,
+  cycleLabels: Object.freeze<Record<BillingCycle, string>>({
+    monthly: 'Mensual',
+    yearly: 'Anual',
+    quarterly: 'Trimestral',
+    weekly: 'Semanal',
+    once: 'Pago único',
+  }),
+  currencies: Object.freeze<Record<CurrencyCode, { symbol: string; locale: string; name: string }>>({
+    MXN: { symbol: '$', locale: 'es-MX', name: 'Peso mexicano (MXN)' },
+    USD: { symbol: '$', locale: 'en-US', name: 'Dólar estadounidense (USD)' },
+    EUR: { symbol: '€', locale: 'es-ES', name: 'Euro (EUR)' },
+    COP: { symbol: '$', locale: 'es-CO', name: 'Peso colombiano (COP)' },
+    ARS: { symbol: '$', locale: 'es-AR', name: 'Peso argentino (ARS)' },
+    CLP: { symbol: '$', locale: 'es-CL', name: 'Peso chileno (CLP)' },
+    PEN: { symbol: 'S/', locale: 'es-PE', name: 'Sol peruano (PEN)' },
+    GBP: { symbol: '£', locale: 'en-GB', name: 'Libra esterlina (GBP)' },
+  }),
+})

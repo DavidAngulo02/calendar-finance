@@ -1,0 +1,633 @@
+import React, { useEffect, useMemo, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { Bell, Search, Trash2, X } from 'lucide-react'
+import type {
+  BillingCycle,
+  CurrencyCode,
+  EntryKind,
+  IconType,
+  SubscriptionEntry,
+} from '../types'
+import {
+  BRAND_CATALOG,
+  CATEGORIES,
+  EMOJI_PRESETS,
+  QUICK_EMOJIS,
+  TILE_COLORS,
+} from '../data/catalog'
+import { CURRENCY_CONFIG, CYCLE_LABELS, toDateStr } from '../lib/dates'
+import { EntryIcon } from './EntryIcon'
+
+interface EntryModalProps {
+  open: boolean
+  initialEntry: SubscriptionEntry | null
+  defaultDateStr?: string | null
+  defaultCurrency: CurrencyCode
+  defaultReminderDays: number
+  onClose: () => void
+  onSave: (entry: SubscriptionEntry) => void
+  onDelete?: (entryId: string) => void
+}
+
+export const EntryModal: React.FC<EntryModalProps> = ({
+  open,
+  initialEntry,
+  defaultDateStr,
+  defaultCurrency,
+  defaultReminderDays,
+  onClose,
+  onSave,
+  onDelete,
+}) => {
+  const [kind, setKind] = useState<EntryKind>('subscription')
+  const [iconType, setIconType] = useState<IconType>('brand')
+  const [iconKey, setIconKey] = useState<string>('spotify')
+  const [color, setColor] = useState<string>('#1DB954')
+  const [title, setTitle] = useState('')
+  const [amount, setAmount] = useState('')
+  const [currency, setCurrency] = useState<CurrencyCode>(defaultCurrency)
+  const [cycle, setCycle] = useState<BillingCycle>('monthly')
+  const [startDate, setStartDate] = useState(toDateStr(new Date()))
+  const [reminderDaysBefore, setReminderDaysBefore] = useState(defaultReminderDays)
+  const [category, setCategory] = useState<string>('Streaming')
+  const [paymentMethod, setPaymentMethod] = useState('')
+  const [notes, setNotes] = useState('')
+  const [active, setActive] = useState(true)
+  const [iconQuery, setIconQuery] = useState('')
+  const [customEmoji, setCustomEmoji] = useState('')
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!open) return
+    setConfirmDelete(false)
+    setError('')
+    setIconQuery('')
+    setCustomEmoji('')
+
+    if (initialEntry) {
+      setKind(initialEntry.kind)
+      setIconType(initialEntry.iconType)
+      setIconKey(initialEntry.iconKey)
+      setColor(initialEntry.color)
+      setTitle(initialEntry.title)
+      setAmount(String(initialEntry.amount))
+      setCurrency(initialEntry.currency)
+      setCycle(initialEntry.cycle)
+      setStartDate(initialEntry.startDate)
+      setReminderDaysBefore(initialEntry.reminderDaysBefore)
+      setCategory(initialEntry.category)
+      setPaymentMethod(initialEntry.paymentMethod ?? '')
+      setNotes(initialEntry.notes)
+      setActive(initialEntry.active)
+    } else {
+      setKind('subscription')
+      setIconType('brand')
+      setIconKey('spotify')
+      setColor('#1DB954')
+      setTitle('')
+      setAmount('')
+      setCurrency(defaultCurrency)
+      setCycle('monthly')
+      setStartDate(defaultDateStr || toDateStr(new Date()))
+      setReminderDaysBefore(defaultReminderDays)
+      setCategory('Streaming')
+      setPaymentMethod('')
+      setNotes('')
+      setActive(true)
+    }
+  }, [open, initialEntry, defaultDateStr, defaultCurrency, defaultReminderDays])
+
+  const filteredBrands = useMemo(() => {
+    const q = iconQuery.trim().toLowerCase()
+    if (!q) return BRAND_CATALOG
+    return BRAND_CATALOG.filter(
+      (b) =>
+        b.name.toLowerCase().includes(q) ||
+        b.category.toLowerCase().includes(q) ||
+        b.keywords.some((k) => k.includes(q))
+    )
+  }, [iconQuery])
+
+  const filteredEmojis = useMemo(() => {
+    const q = iconQuery.trim().toLowerCase()
+    if (!q) return EMOJI_PRESETS
+    return EMOJI_PRESETS.filter(
+      (e) =>
+        e.label.toLowerCase().includes(q) ||
+        e.category.toLowerCase().includes(q) ||
+        e.emoji.includes(q)
+    )
+  }, [iconQuery])
+
+  const selectBrand = (brandId: string) => {
+    const brand = BRAND_CATALOG.find((b) => b.id === brandId)
+    if (!brand) return
+    setIconType('brand')
+    setIconKey(brand.id)
+    setColor(brand.color)
+    setCategory(brand.category)
+    setKind('subscription')
+    if (!initialEntry) {
+      setTitle(brand.name)
+      if (!amount && brand.defaultAmount) setAmount(String(brand.defaultAmount))
+      if (brand.defaultCycle) setCycle(brand.defaultCycle)
+    }
+  }
+
+  const selectEmojiPreset = (emoji: string, presetColor: string, label?: string, cat?: string, defKind?: EntryKind) => {
+    setIconType('emoji')
+    setIconKey(emoji)
+    setColor(presetColor)
+    if (cat) setCategory(cat)
+    if (defKind) setKind(defKind)
+    if (!initialEntry && label && !title.trim()) setTitle(label)
+  }
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    const cleanTitle = title.trim()
+    const numAmount = Number(amount.replace(',', '.'))
+    if (!cleanTitle) {
+      setError('Escribe un nombre para el pago.')
+      return
+    }
+    if (!Number.isFinite(numAmount) || numAmount <= 0) {
+      setError('Ingresa un monto válido mayor a 0.')
+      return
+    }
+
+    const now = new Date().toISOString()
+    const entry: SubscriptionEntry = {
+      id: initialEntry?.id ?? crypto.randomUUID(),
+      title: cleanTitle,
+      amount: Math.round(numAmount * 100) / 100,
+      currency,
+      kind,
+      iconType,
+      iconKey,
+      color,
+      cycle,
+      startDate,
+      reminderDaysBefore,
+      category,
+      paymentMethod: paymentMethod.trim() || undefined,
+      notes: notes.trim(),
+      paidDates: initialEntry?.paidDates ?? [],
+      active,
+      createdAt: initialEntry?.createdAt ?? now,
+      updatedAt: now,
+    }
+    onSave(entry)
+    onClose()
+  }
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <>
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={onClose}
+            className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm"
+          />
+          <motion.div
+            initial={{ y: '100%' }}
+            animate={{ y: 0 }}
+            exit={{ y: '100%' }}
+            transition={{ type: 'spring', stiffness: 300, damping: 32 }}
+            className="fixed inset-x-0 bottom-0 z-50 mx-auto max-w-[500px] max-h-[92dvh] flex flex-col rounded-t-[32px] overflow-hidden shadow-2xl"
+            style={{
+              background: 'var(--bg-surface)',
+              borderTop: '1px solid var(--border-strong)',
+            }}
+          >
+            {/* Header fijo */}
+            <div className="px-5 pt-3 pb-3 border-b shrink-0" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div className="w-10 h-1 rounded-full mx-auto mb-3 opacity-25 bg-current" />
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <EntryIcon iconType={iconType} iconKey={iconKey} color={color} size="lg" />
+                  <div>
+                    <h2 className="text-[18px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                      {initialEntry ? 'Editar pago' : 'Nuevo pago'}
+                    </h2>
+                    <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                      Se cifrará con AES-256-GCM en tu dispositivo
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <X className="w-4.5 h-4.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Formulario con scroll */}
+            <form onSubmit={handleSubmit} className="overflow-y-auto px-5 py-4 space-y-4 pb-safe">
+              {/* Selector de tipo */}
+              <div className="grid grid-cols-2 p-1 rounded-2xl" style={{ background: 'var(--bg-pill)' }}>
+                {(['subscription', 'expense'] as EntryKind[]).map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => {
+                      setKind(k)
+                      setIconType(k === 'subscription' ? 'brand' : 'emoji')
+                      if (k === 'expense' && iconType === 'brand') {
+                        setIconKey('🏠')
+                        setColor('#6366F1')
+                      } else if (k === 'subscription' && iconType === 'emoji') {
+                        setIconKey('spotify')
+                        setColor('#1DB954')
+                      }
+                    }}
+                    className={`py-2 rounded-xl text-[13.5px] font-semibold transition-all cursor-pointer ${
+                      kind === k
+                        ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
+                        : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {k === 'subscription' ? 'Suscripción' : 'Gasto con emoji'}
+                  </button>
+                ))}
+              </div>
+
+              {/* Selector visual de Ícono o Emoji */}
+              <div
+                className="rounded-2xl p-3 space-y-2.5"
+                style={{
+                  background: 'var(--bg-surface-elevated)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 opacity-45" />
+                    <input
+                      type="text"
+                      value={iconQuery}
+                      onChange={(e) => setIconQuery(e.target.value)}
+                      placeholder={
+                        iconType === 'brand'
+                          ? 'Buscar Netflix, Spotify, ChatGPT...'
+                          : 'Buscar renta, gym, luz, súper...'
+                      }
+                      className="w-full pl-8 pr-3 py-1.5 rounded-xl text-[13px] outline-none"
+                      style={{
+                        background: 'var(--bg-pill)',
+                        color: 'var(--text-primary)',
+                      }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIconType(iconType === 'brand' ? 'emoji' : 'brand')}
+                    className="px-2.5 py-1.5 rounded-xl text-[12px] font-semibold shrink-0 cursor-pointer"
+                    style={{ background: 'var(--bg-pill)', color: 'var(--text-primary)' }}
+                  >
+                    {iconType === 'brand' ? 'Ver emojis' : 'Ver marcas'}
+                  </button>
+                </div>
+
+                {iconType === 'brand' ? (
+                  <div className="grid grid-cols-6 sm:grid-cols-7 gap-2 max-h-[156px] overflow-y-auto py-0.5">
+                    {filteredBrands.map((b) => {
+                      const selected = iconType === 'brand' && iconKey === b.id
+                      return (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => selectBrand(b.id)}
+                          title={b.name}
+                          className={`flex flex-col items-center gap-1 p-1 rounded-xl cursor-pointer transition-transform active:scale-90 ${
+                            selected ? 'ring-2 ring-emerald-400 bg-emerald-500/10' : 'hover:bg-black/5 dark:hover:bg-white/5'
+                          }`}
+                        >
+                          <EntryIcon iconType="brand" iconKey={b.id} color={b.color} size="md" showShadow={false} />
+                          <span className="text-[9.5px] truncate w-full text-center" style={{ color: 'var(--text-secondary)' }}>
+                            {b.id === 'appletv' ? 'TV+' : b.id === 'applemusic' ? 'Music' : b.name.split(' ')[0]}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-6 sm:grid-cols-8 gap-1.5 max-h-[126px] overflow-y-auto">
+                      {filteredEmojis.map((ep) => {
+                        const selected = iconKey === ep.emoji
+                        return (
+                          <button
+                            key={ep.emoji + ep.label}
+                            type="button"
+                            onClick={() =>
+                              selectEmojiPreset(ep.emoji, ep.color, ep.label, ep.category, ep.defaultKind)
+                            }
+                            title={ep.label}
+                            className={`h-10 rounded-xl flex items-center justify-center text-[20px] cursor-pointer active:scale-90 transition-transform ${
+                              selected ? 'ring-2 ring-emerald-400 bg-emerald-500/15' : 'hover:bg-black/5 dark:hover:bg-white/10'
+                            }`}
+                          >
+                            {ep.emoji}
+                          </button>
+                        )
+                      })}
+                    </div>
+
+                    {/* Fila rápida de emojis extra + input libre */}
+                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                      <input
+                        type="text"
+                        value={customEmoji}
+                        onChange={(e) => {
+                          const val = e.target.value
+                          setCustomEmoji(val)
+                          const trimmed = [...val.trim()][0]
+                          if (trimmed) {
+                            setIconType('emoji')
+                            setIconKey(trimmed)
+                          }
+                        }}
+                        placeholder="😀"
+                        maxLength={4}
+                        className="w-11 h-8 rounded-lg text-center text-[17px] shrink-0 outline-none"
+                        style={{ background: 'var(--bg-pill)', color: 'var(--text-primary)' }}
+                      />
+                      {QUICK_EMOJIS.slice(0, 16).map((em) => (
+                        <button
+                          key={em}
+                          type="button"
+                          onClick={() => {
+                            setIconType('emoji')
+                            setIconKey(em)
+                          }}
+                          className="w-8 h-8 rounded-lg shrink-0 text-[16px] flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+                        >
+                          {em}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Colores de fondo */}
+                    <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1.5 px-1">
+                      {TILE_COLORS.map((hex) => (
+                        <button
+                          key={hex}
+                          type="button"
+                          onClick={() => setColor(hex)}
+                          className={`w-6 h-6 aspect-square rounded-full shrink-0 cursor-pointer transition-transform ${
+                            color === hex ? 'scale-110 outline-2 outline-white outline-offset-2' : ''
+                          }`}
+                          style={{ background: hex }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Nombre y Monto */}
+              <div className="grid grid-cols-1 gap-3">
+                <div>
+                  <label className="block text-[12px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                    Nombre
+                  </label>
+                  <input
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="Ej. Spotify Duo, Renta, Internet..."
+                    className="w-full px-3.5 py-2.5 rounded-2xl text-[15px] font-medium outline-none focus:ring-2 focus:ring-emerald-500/50"
+                    style={{
+                      background: 'var(--bg-surface-elevated)',
+                      border: '1px solid var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="col-span-2">
+                    <label className="block text-[12px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                      Monto
+                    </label>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      step="0.01"
+                      min="0"
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value)}
+                      placeholder="0.00"
+                      className="w-full px-3.5 py-2.5 rounded-2xl text-[16px] font-bold tabular-nums outline-none focus:ring-2 focus:ring-emerald-500/50"
+                      style={{
+                        background: 'var(--bg-surface-elevated)',
+                        border: '1px solid var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[12px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                      Moneda
+                    </label>
+                    <select
+                      value={currency}
+                      onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+                      className="w-full px-2.5 py-2.5 rounded-2xl text-[14px] font-semibold outline-none"
+                      style={{
+                        background: 'var(--bg-surface-elevated)',
+                        border: '1px solid var(--border-subtle)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      {(Object.keys(CURRENCY_CONFIG) as CurrencyCode[]).map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* Fecha y Ciclo */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[12px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                    Fecha de pago
+                  </label>
+                  <input
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-2xl text-[14px] font-medium outline-none"
+                    style={{
+                      background: 'var(--bg-surface-elevated)',
+                      border: '1px solid var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                    Frecuencia
+                  </label>
+                  <select
+                    value={cycle}
+                    onChange={(e) => setCycle(e.target.value as BillingCycle)}
+                    className="w-full px-3 py-2.5 rounded-2xl text-[14px] font-medium outline-none"
+                    style={{
+                      background: 'var(--bg-surface-elevated)',
+                      border: '1px solid var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    {(Object.keys(CYCLE_LABELS) as BillingCycle[]).map((c) => (
+                      <option key={c} value={c}>
+                        {CYCLE_LABELS[c]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Categoría y Recordatorio */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[12px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                    Categoría
+                  </label>
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-2xl text-[14px] outline-none"
+                    style={{
+                      background: 'var(--bg-surface-elevated)',
+                      border: '1px solid var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    {CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium mb-1 flex items-center gap-1" style={{ color: 'var(--text-secondary)' }}>
+                    <Bell className="w-3 h-3" /> Recordatorio
+                  </label>
+                  <select
+                    value={reminderDaysBefore}
+                    onChange={(e) => setReminderDaysBefore(Number(e.target.value))}
+                    className="w-full px-3 py-2.5 rounded-2xl text-[14px] outline-none"
+                    style={{
+                      background: 'var(--bg-surface-elevated)',
+                      border: '1px solid var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    <option value={0}>El mismo día</option>
+                    <option value={1}>1 día antes</option>
+                    <option value={2}>2 días antes</option>
+                    <option value={3}>3 días antes</option>
+                    <option value={7}>1 semana antes</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Método de pago y Notas */}
+              <div className="grid grid-cols-1 gap-2.5">
+                <input
+                  type="text"
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  placeholder="Método de pago (opcional, ej. Tarjeta ••4242, Apple Pay)"
+                  className="w-full px-3.5 py-2.5 rounded-2xl text-[13.5px] outline-none"
+                  style={{
+                    background: 'var(--bg-surface-elevated)',
+                    border: '1px solid var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+                <textarea
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  rows={2}
+                  placeholder="Notas privadas (cifradas E2EE)..."
+                  className="w-full px-3.5 py-2.5 rounded-2xl text-[13.5px] outline-none resize-none"
+                  style={{
+                    background: 'var(--bg-surface-elevated)',
+                    border: '1px solid var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+              </div>
+
+              {/* Estado activo al editar */}
+              {initialEntry && (
+                <label className="flex items-center justify-between px-3.5 py-2.5 rounded-2xl cursor-pointer" style={{ background: 'var(--bg-surface-elevated)' }}>
+                  <span className="text-[13.5px] font-medium" style={{ color: 'var(--text-primary)' }}>
+                    Suscripción activa
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={active}
+                    onChange={(e) => setActive(e.target.checked)}
+                    className="w-4.5 h-4.5 accent-emerald-500 cursor-pointer"
+                  />
+                </label>
+              )}
+
+              {error && (
+                <p className="text-[13px] font-medium text-rose-400 px-1">{error}</p>
+              )}
+
+              {/* Acciones */}
+              <div className="flex items-center gap-2 pt-1">
+                {initialEntry && onDelete && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!confirmDelete) {
+                        setConfirmDelete(true)
+                        return
+                      }
+                      onDelete(initialEntry.id)
+                      onClose()
+                    }}
+                    className={`px-3.5 py-3.5 rounded-2xl font-semibold text-[14px] flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      confirmDelete
+                        ? 'bg-rose-500 text-white'
+                        : 'bg-rose-500/12 text-rose-400 hover:bg-rose-500/20'
+                    }`}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    {confirmDelete ? 'Confirmar' : ''}
+                  </button>
+                )}
+
+                <button
+                  type="submit"
+                  className="flex-1 py-3.5 rounded-2xl font-bold text-[15px] cursor-pointer active:scale-[0.98] transition-transform bg-emerald-500 text-zinc-950 shadow-lg shadow-emerald-500/20"
+                >
+                  {initialEntry ? 'Guardar cambios' : 'Guardar cifrado'}
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        </>
+      )}
+    </AnimatePresence>
+  )
+}

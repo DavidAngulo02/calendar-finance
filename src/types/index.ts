@@ -1,0 +1,91 @@
+export type EntryKind = 'subscription' | 'expense'
+export type BillingCycle = 'monthly' | 'yearly' | 'weekly' | 'quarterly' | 'once'
+export type IconType = 'brand' | 'emoji'
+export type SortMode = 'date' | 'amount' | 'name'
+export type ThemeMode = 'dark' | 'light'
+export type CurrencyCode = 'MXN' | 'USD' | 'EUR' | 'COP' | 'ARS' | 'CLP' | 'PEN' | 'GBP'
+export type AppTab = 'calendar' | 'list' | 'stats' | 'vault'
+
+export interface SubscriptionEntry {
+  id: string
+  title: string
+  amount: number
+  currency: CurrencyCode
+  kind: EntryKind
+  iconType: IconType
+  iconKey: string // brand id (e.g. 'spotify') OR emoji (e.g. '🏠')
+  color: string // hex color for icon tile background
+  cycle: BillingCycle
+  startDate: string // YYYY-MM-DD (first/anchor due date)
+  reminderDaysBefore: number // 0, 1, 2, 3, 7
+  category: string
+  notes: string
+  paymentMethod?: string
+  paidDates: string[] // array of YYYY-MM-DD occurrence dates marked as paid
+  active: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface VaultSettings {
+  currency: CurrencyCode
+  theme: ThemeMode
+  weekStartsOn: 0 | 1 // 0 = Dom, 1 = Lun
+  defaultReminderDays: number
+  notificationsEnabled: boolean
+  autoLockMinutes: number // 0 = nunca mientras esté abierta
+  showPaidInHero: boolean
+  displayName?: string
+}
+
+export interface EncryptedEnvelope {
+  crypto_version: number
+  kdf_salt: string
+  kdf_iterations: number
+  wrapped_dek: string
+  wrapped_dek_iv: string
+  recovery_salt: string
+  recovery_wrapped_dek: string
+  recovery_wrapped_dek_iv: string
+  encrypted_settings?: string | null
+  encrypted_settings_iv?: string | null
+  updated_at?: string
+}
+
+export interface EncryptedEntryRow {
+  id: string
+  user_id?: string
+  ciphertext: string
+  iv: string
+  schema_version: number
+  is_deleted?: boolean
+  created_at?: string
+  updated_at: string
+}
+
+export interface OccurrenceItem {
+  entry: SubscriptionEntry
+  dateStr: string // YYYY-MM-DD
+  date: Date
+  dayOfMonth: number
+  isPaid: boolean
+  isPast: boolean
+  isToday: boolean
+}
+
+export type VaultMode = 'supabase' | 'local'
+
+export type VaultAuthState =
+  | { status: 'booting' }
+  | { status: 'needs_auth' } // Supabase configured, no session
+  | { status: 'needs_vault_setup'; email: string; mode: VaultMode } // First time creating E2EE vault
+  | { status: 'locked'; email: string; mode: VaultMode; envelope: EncryptedEnvelope } // Has vault, needs passphrase
+  | {
+      status: 'unlocked'
+      email: string
+      mode: VaultMode
+      userId: string
+      dek: CryptoKey
+      envelope: EncryptedEnvelope
+      recoveryKeyJustCreated?: string | null
+    }

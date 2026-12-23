@@ -1,0 +1,536 @@
+import React, { useEffect, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import {
+  Bell,
+  CalendarPlus,
+  Check,
+  Database,
+  Download,
+  Eye,
+  KeyRound,
+  Lock,
+  LogOut,
+  Moon,
+  ShieldCheck,
+  Smartphone,
+  Sun,
+  Upload,
+  X,
+} from 'lucide-react'
+import type {
+  CurrencyCode,
+  EncryptedEnvelope,
+  EncryptedEntryRow,
+  SubscriptionEntry,
+  VaultMode,
+  VaultSettings,
+} from '../types'
+import {
+  APP_CONFIG,
+  cryptoEngine,
+  icsExportService,
+  notificationService,
+} from '../core'
+
+interface VaultSettingsViewProps {
+  email: string
+  mode: VaultMode
+  envelope: EncryptedEnvelope
+  entries: SubscriptionEntry[]
+  encryptedRows: EncryptedEntryRow[]
+  settings: VaultSettings
+  onUpdateSettings: (partial: Partial<VaultSettings>) => void
+  onChangePassphrase: (newPassphrase: string) => Promise<void>
+  onRegenerateRecovery: () => Promise<void>
+  onExportBackup: () => void
+  onImportBackup: (file: File) => Promise<number>
+  onLockVault: () => void
+  onSignOut: () => void
+}
+
+export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
+  email,
+  mode,
+  envelope,
+  entries,
+  encryptedRows,
+  settings,
+  onUpdateSettings,
+  onChangePassphrase,
+  onRegenerateRecovery,
+  onExportBackup,
+  onImportBackup,
+  onLockVault,
+  onSignOut,
+}) => {
+  const [fingerprint, setFingerprint] = useState('...')
+  const [inspectorOpen, setInspectorOpen] = useState(false)
+  const [newPassOpen, setNewPassOpen] = useState(false)
+  const [newPass, setNewPass] = useState('')
+  const [statusMsg, setStatusMsg] = useState('')
+  const [notifStatus, setNotifStatus] = useState<string>(notificationService.getPermission())
+
+  useEffect(() => {
+    cryptoEngine.getVaultFingerprint(envelope).then(setFingerprint)
+  }, [envelope])
+
+  const flash = (msg: string) => {
+    setStatusMsg(msg)
+    setTimeout(() => setStatusMsg(''), 3200)
+  }
+
+  const handleEnableNotif = async () => {
+    const perm = await notificationService.requestPermission()
+    setNotifStatus(perm)
+    if (perm === 'granted') {
+      onUpdateSettings({ notificationsEnabled: true })
+      await notificationService.send(
+        'Recordatorios activos en Calendar Finance',
+        'Tus alertas se evalúan localmente en tu dispositivo (Zero-Knowledge).'
+      )
+      flash('Notificaciones locales activadas.')
+    } else {
+      flash('Permiso de notificaciones denegado en el navegador.')
+    }
+  }
+
+  const handlePassSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (newPass.length < 8) {
+      flash('La frase maestra debe tener al menos 8 caracteres.')
+      return
+    }
+    await onChangePassphrase(newPass)
+    setNewPass('')
+    setNewPassOpen(false)
+    flash('Frase maestra actualizada sin exponer datos.')
+  }
+
+  const handleFileImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    try {
+      const count = await onImportBackup(file)
+      flash(`Se importaron y cifraron ${count} registros.`)
+    } catch (err) {
+      flash(err instanceof Error ? err.message : 'Respaldo inválido.')
+    }
+    e.target.value = ''
+  }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="space-y-4"
+    >
+      {statusMsg && (
+        <motion.div
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="rounded-2xl px-4 py-2.5 text-[13px] font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 flex items-center gap-2"
+        >
+          <Check className="w-4 h-4 shrink-0" />
+          {statusMsg}
+        </motion.div>
+      )}
+
+      {/* Tarjeta Zero-Knowledge E2EE */}
+      <div className="rounded-[26px] p-5 calendar-card-surface space-y-3.5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-5.5 h-5.5" />
+            </div>
+            <div>
+              <h3 className="text-[16px] font-bold" style={{ color: 'var(--text-primary)' }}>
+                Bóveda Zero-Knowledge
+              </h3>
+              <p className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>
+                {mode === 'supabase' ? `Supabase E2EE · ${email}` : 'Cifrado local en este dispositivo'}
+              </p>
+            </div>
+          </div>
+          <span className="px-2.5 py-1 rounded-full text-[10.5px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-400">
+            E2EE activo
+          </span>
+        </div>
+
+        <div
+          className="grid grid-cols-2 gap-2.5 rounded-2xl p-3 text-[12px]"
+          style={{ background: 'var(--bg-surface-elevated)' }}
+        >
+          <div>
+            <div style={{ color: 'var(--text-muted)' }}>Cifrado</div>
+            <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+              AES-256-GCM
+            </div>
+          </div>
+          <div>
+            <div style={{ color: 'var(--text-muted)' }}>Derivación KDF</div>
+            <div className="font-semibold tabular-nums" style={{ color: 'var(--text-primary)' }}>
+              PBKDF2 · {Math.round(envelope.kdf_iterations / 1000)}k
+            </div>
+          </div>
+          <div className="col-span-2 pt-1 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div style={{ color: 'var(--text-muted)' }}>Huella criptográfica (SHA-256)</div>
+            <div className="font-mono text-[11.5px] font-semibold mt-0.5 break-all" style={{ color: 'var(--accent)' }}>
+              {fingerprint}
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setInspectorOpen(true)}
+            className="py-2.5 px-3 rounded-2xl text-[12.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+            style={{ background: 'var(--bg-pill)', color: 'var(--text-primary)' }}
+          >
+            <Eye className="w-3.5 h-3.5" />
+            Inspector E2EE
+          </button>
+          <button
+            type="button"
+            onClick={() => setNewPassOpen((v) => !v)}
+            className="py-2.5 px-3 rounded-2xl text-[12.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+            style={{ background: 'var(--bg-pill)', color: 'var(--text-primary)' }}
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+            Cambiar frase
+          </button>
+        </div>
+
+        <AnimatePresence>
+          {newPassOpen && (
+            <motion.form
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              onSubmit={handlePassSubmit}
+              className="overflow-hidden pt-1 space-y-2"
+            >
+              <input
+                type="password"
+                value={newPass}
+                onChange={(e) => setNewPass(e.target.value)}
+                placeholder="Nueva frase maestra (mín. 8 chars)"
+                className="w-full px-3.5 py-2.5 rounded-xl text-[13.5px] outline-none"
+                style={{
+                  background: 'var(--bg-surface-elevated)',
+                  border: '1px solid var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl text-[13px] font-bold bg-emerald-500 text-zinc-950 cursor-pointer"
+              >
+                Re-envolver DEK con nueva frase
+              </button>
+            </motion.form>
+          )}
+        </AnimatePresence>
+
+        <button
+          type="button"
+          onClick={async () => {
+            await onRegenerateRecovery()
+            flash('Nueva llave de recuperación generada.')
+          }}
+          className="w-full py-2 text-[12px] font-medium cursor-pointer hover:underline"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          Regenerar llave de recuperación de 24 caracteres
+        </button>
+      </div>
+
+      {/* Preferencias */}
+      <div className="rounded-[26px] p-5 calendar-card-surface space-y-3.5">
+        <h3 className="text-[15px] font-bold" style={{ color: 'var(--text-primary)' }}>
+          Apariencia y preferencias
+        </h3>
+
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5 text-[14px]" style={{ color: 'var(--text-primary)' }}>
+            {settings.theme === 'dark' ? (
+              <Moon className="w-4 h-4 text-indigo-400" />
+            ) : (
+              <Sun className="w-4 h-4 text-amber-500" />
+            )}
+            Tema
+          </div>
+          <div className="grid grid-cols-2 p-0.5 rounded-xl" style={{ background: 'var(--bg-pill)' }}>
+            {(['dark', 'light'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => onUpdateSettings({ theme: t })}
+                className={`px-3 py-1 rounded-[10px] text-[12px] font-semibold cursor-pointer ${
+                  settings.theme === t
+                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
+                    : 'text-[var(--text-secondary)]'
+                }`}
+              >
+                {t === 'dark' ? 'Oscuro' : 'Claro'}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between">
+          <span className="text-[14px]" style={{ color: 'var(--text-primary)' }}>
+            Moneda principal
+          </span>
+          <select
+            value={settings.currency}
+            onChange={(e) => onUpdateSettings({ currency: e.target.value as CurrencyCode })}
+            className="px-3 py-1.5 rounded-xl text-[13px] font-semibold outline-none"
+            style={{ background: 'var(--bg-pill)', color: 'var(--text-primary)' }}
+          >
+            {(Object.keys(APP_CONFIG.currencies) as CurrencyCode[]).map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex items-center justify-between">
+          <span className="text-[14px]" style={{ color: 'var(--text-primary)' }}>
+            La semana inicia en
+          </span>
+          <div className="grid grid-cols-2 p-0.5 rounded-xl" style={{ background: 'var(--bg-pill)' }}>
+            {([1, 0] as const).map((wd) => (
+              <button
+                key={wd}
+                type="button"
+                onClick={() => onUpdateSettings({ weekStartsOn: wd })}
+                className={`px-3 py-1 rounded-[10px] text-[12px] font-semibold cursor-pointer ${
+                  settings.weekStartsOn === wd
+                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
+                    : 'text-[var(--text-secondary)]'
+                }`}
+              >
+                {wd === 1 ? 'Lunes' : 'Domingo'}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Recordatorios & Exportación */}
+      <div className="rounded-[26px] p-5 calendar-card-surface space-y-2.5">
+        <h3 className="text-[15px] font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
+          Recordatorios y respaldos
+        </h3>
+
+        <button
+          type="button"
+          onClick={handleEnableNotif}
+          className="w-full flex items-center justify-between px-3.5 py-3 rounded-2xl cursor-pointer text-[13.5px] font-medium"
+          style={{ background: 'var(--bg-surface-elevated)', color: 'var(--text-primary)' }}
+        >
+          <span className="flex items-center gap-2.5">
+            <Bell className="w-4 h-4 text-emerald-400" />
+            Notificaciones locales
+          </span>
+          <span className="text-[12px] font-semibold" style={{ color: notifStatus === 'granted' ? 'var(--accent)' : 'var(--text-muted)' }}>
+            {notifStatus === 'granted'
+              ? 'Activas (probar)'
+              : notifStatus === 'unsupported'
+                ? 'No soportado'
+                : 'Activar'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            icsExportService.download(entries)
+            flash('Archivo .ics generado localmente con alarmas.')
+          }}
+          className="w-full flex items-center justify-between px-3.5 py-3 rounded-2xl cursor-pointer text-[13.5px] font-medium"
+          style={{ background: 'var(--bg-surface-elevated)', color: 'var(--text-primary)' }}
+        >
+          <span className="flex items-center gap-2.5">
+            <CalendarPlus className="w-4 h-4 text-sky-400" />
+            Exportar a Apple / Google Calendar (.ics)
+          </span>
+          <Download className="w-4 h-4 opacity-50" />
+        </button>
+
+        <div className="grid grid-cols-2 gap-2 pt-0.5">
+          <button
+            type="button"
+            onClick={() => {
+              onExportBackup()
+              flash('Respaldo cifrado descargado.')
+            }}
+            className="py-2.5 rounded-2xl text-[12.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+            style={{ background: 'var(--bg-pill)', color: 'var(--text-primary)' }}
+          >
+            <Download className="w-3.5 h-3.5" />
+            Respaldo E2EE
+          </button>
+          <label
+            className="py-2.5 rounded-2xl text-[12.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+            style={{ background: 'var(--bg-pill)', color: 'var(--text-primary)' }}
+          >
+            <Upload className="w-3.5 h-3.5" />
+            Importar JSON
+            <input type="file" accept="application/json" onChange={handleFileImport} className="hidden" />
+          </label>
+        </div>
+      </div>
+
+      {/* Guía PWA iPhone / Android + Supabase */}
+      <div className="rounded-[26px] p-5 calendar-card-surface space-y-2.5 text-[12.5px] leading-relaxed">
+        <div className="flex items-center gap-2 font-bold text-[14px]" style={{ color: 'var(--text-primary)' }}>
+          <Smartphone className="w-4 h-4 text-emerald-400" />
+          Instalar en iPhone o Android
+        </div>
+        <p style={{ color: 'var(--text-secondary)' }}>
+          <strong style={{ color: 'var(--text-primary)' }}>iPhone (Safari):</strong> toca{' '}
+          <em>Compartir</em> → <em>Agregar a pantalla de inicio</em>.
+          <br />
+          <strong style={{ color: 'var(--text-primary)' }}>Android (Chrome):</strong> menú{' '}
+          <em>⋮</em> → <em>Instalar aplicación</em>.
+        </p>
+        {mode === 'local' && (
+          <div className="pt-2 border-t flex items-start gap-2" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}>
+            <Database className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-400" />
+            <span>
+              Actualmente estás en modo bóveda local cifrada. Cuando despliegues en Vercel,
+              agrega <code className="text-[11px]">VITE_SUPABASE_URL</code> y{' '}
+              <code className="text-[11px]">VITE_SUPABASE_ANON_KEY</code> para activar cuentas
+              multi-tenant en la nube.
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Bloquear / Cerrar sesión */}
+      <div className="grid grid-cols-2 gap-2.5 pt-1">
+        <button
+          type="button"
+          onClick={onLockVault}
+          className="py-3.5 rounded-2xl text-[13.5px] font-semibold flex items-center justify-center gap-2 cursor-pointer"
+          style={{
+            background: 'var(--bg-surface)',
+            border: '1px solid var(--border-subtle)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          <Lock className="w-4 h-4" />
+          Bloquear bóveda
+        </button>
+        <button
+          type="button"
+          onClick={onSignOut}
+          className="py-3.5 rounded-2xl text-[13.5px] font-semibold flex items-center justify-center gap-2 cursor-pointer bg-rose-500/12 text-rose-400 hover:bg-rose-500/20"
+        >
+          <LogOut className="w-4 h-4" />
+          {mode === 'supabase' ? 'Cerrar sesión' : 'Bloquear y salir'}
+        </button>
+      </div>
+
+      {/* Pie de autoría */}
+      <div className="text-center pt-1 pb-2 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+        <span className="font-semibold" style={{ color: 'var(--text-secondary)' }}>
+          {APP_CONFIG.appName}
+        </span>{' '}
+        · v{APP_CONFIG.version} · Hecho por{' '}
+        <a
+          href={APP_CONFIG.githubUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="underline hover:text-emerald-400 transition-colors"
+        >
+          {APP_CONFIG.author}
+        </a>
+      </div>
+
+      {/* Modal Inspector E2EE */}
+      <AnimatePresence>
+        {inspectorOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setInspectorOpen(false)}
+              className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 16 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 16 }}
+              className="fixed inset-x-4 top-1/2 -translate-y-1/2 z-50 mx-auto max-w-[460px] max-h-[82dvh] flex flex-col rounded-[28px] overflow-hidden shadow-2xl"
+              style={{
+                background: 'var(--bg-surface)',
+                border: '1px solid var(--border-strong)',
+              }}
+            >
+              <div className="px-5 py-4 border-b flex items-center justify-between" style={{ borderColor: 'var(--border-subtle)' }}>
+                <div>
+                  <h3 className="text-[16px] font-bold" style={{ color: 'var(--text-primary)' }}>
+                    Inspector Zero-Knowledge
+                  </h3>
+                  <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                    Esto es exactamente lo que ve el servidor en Supabase
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInspectorOpen(false)}
+                  className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer hover:bg-white/10"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-4 overflow-y-auto space-y-2.5 text-[11px] font-mono">
+                <div className="rounded-2xl p-3 bg-emerald-500/8 border border-emerald-500/20 text-emerald-300">
+                  <div className="font-sans font-bold text-[11.5px] mb-1">user_vaults (envelope cifrado)</div>
+                  <div className="break-all opacity-90">
+                    salt: {envelope.kdf_salt.slice(0, 28)}…
+                    <br />
+                    wrapped_dek: {envelope.wrapped_dek.slice(0, 36)}…
+                    <br />
+                    iv: {envelope.wrapped_dek_iv}
+                  </div>
+                </div>
+                {encryptedRows.slice(0, 4).map((row) => (
+                  <div
+                    key={row.id}
+                    className="rounded-2xl p-3"
+                    style={{
+                      background: 'var(--bg-surface-elevated)',
+                      border: '1px solid var(--border-subtle)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    <div className="text-[10.5px] font-sans font-semibold mb-1" style={{ color: 'var(--text-muted)' }}>
+                      encrypted_entries.id = {row.id.slice(0, 8)}…
+                    </div>
+                    <div className="break-all">
+                      iv: <span className="text-sky-400">{row.iv}</span>
+                      <br />
+                      ciphertext:{' '}
+                      <span className="text-amber-300/90">{row.ciphertext.slice(0, 96)}…</span>
+                    </div>
+                  </div>
+                ))}
+                {encryptedRows.length === 0 && (
+                  <p className="text-center py-6 font-sans text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                    Agrega un pago para inspeccionar su blob cifrado.
+                  </p>
+                )}
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+    </motion.div>
+  )
+}

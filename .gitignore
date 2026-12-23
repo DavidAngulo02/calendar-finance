@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+dist-ssr/
+*.local
+
+# Environment variables (nunca subir llaves)
+.env
+.env.*
+!.env.example
+
+# Editor & OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Capturas temporales locales (las oficiales viven en docs/screenshots/)
+capturas-subvault/
+capturas-subvault.zip
+
+# Vercel
+.vercel/

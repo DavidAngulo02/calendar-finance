@@ -1,0 +1,166 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-app: #f4f5f7;
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #f9fafb;
+  --bg-card: #ffffff;
+  --bg-pill: rgba(15, 23, 42, 0.06);
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.14);
+  --text-primary: #0a0b0e;
+  --text-secondary: #5f6572;
+  --text-muted: #98a0ae;
+  --ring-top: #e2e5ec;
+  --ring-mid: #9ba2b0;
+  --ring-bottom: #636976;
+  --punch-hole: #d5d9e2;
+  --card-shadow: 0 20px 45px -15px rgba(15, 23, 42, 0.14), 0 4px 12px -4px rgba(15, 23, 42, 0.06);
+  --accent: #10b981;
+  --accent-soft: rgba(16, 185, 129, 0.12);
+  --danger: #f43f5e;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.dark {
+  color-scheme: dark;
+  --bg-app: #08090c;
+  --bg-surface: #11131a;
+  --bg-surface-elevated: #171a24;
+  --bg-card: #13151d;
+  --bg-pill: rgba(255, 255, 255, 0.07);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text-primary: #f7f8fa;
+  --text-secondary: #98a0b3;
+  --text-muted: #5b6275;
+  --ring-top: #b8c0d4;
+  --ring-mid: #4e5568;
+  --ring-bottom: #1e212b;
+  --punch-hole: #07080b;
+  --card-shadow: 0 28px 60px -20px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.07);
+  --accent: #34d399;
+  --accent-soft: rgba(52, 211, 153, 0.14);
+  --danger: #fb7185;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overscroll-behavior-y: none;
+}
+
+body {
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Spiral Ring binding styling */
+.spiral-ring {
+  width: 9px;
+  height: 24px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--ring-top) 0%, var(--ring-mid) 52%, var(--ring-bottom) 100%);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.55),
+    0 3px 6px rgba(0, 0, 0, 0.35);
+}
+
+.punch-hole {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: var(--punch-hole);
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.55);
+}
+
+.calendar-perspective {
+  perspective: 1400px;
+}
+
+.calendar-sheet {
+  transform-origin: top center;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+/* Ambient subtle background glow for dark mode */
+.dark .app-backdrop {
+  background:
+    radial-gradient(65% 40% at 50% -5%, rgba(52, 211, 153, 0.08) 0%, transparent 65%),
+    radial-gradient(45% 30% at 85% 20%, rgba(99, 102, 241, 0.07) 0%, transparent 60%),
+    var(--bg-app);
+}
+
+.app-backdrop {
+  background:
+    radial-gradient(65% 38% at 50% -5%, rgba(16, 185, 129, 0.06) 0%, transparent 65%),
+    var(--bg-app);
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+/* Safe area utilities */
+.pt-safe {
+  padding-top: max(env(safe-area-inset-top, 0px), 12px);
+}
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 16px);
+}
+.pb-nav-safe {
+  padding-bottom: calc(max(env(safe-area-inset-bottom, 0px), 12px) + 78px);
+}
+
+/* Hide scrollbars on horizontal carousels */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Subtle paper texture for the calendar card */
+.calendar-card-surface {
+  background: var(--bg-card);
+  box-shadow: var(--card-shadow);
+  border: 1px solid var(--border-subtle);
+}
+
+/* Glass pill */
+.glass-panel {
+  background: color-mix(in srgb, var(--bg-surface) 84%, transparent);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  border: 1px solid var(--border-subtle);
+}

@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 340" width="1280" height="340">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B0D13" />
+      <stop offset="55%" stop-color="#08090C" />
+      <stop offset="100%" stop-color="#0C1118" />
+    </linearGradient>
+    <radialGradient id="glowGreen" cx="22%" cy="18%" r="45%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="glowIndigo" cx="82%" cy="78%" r="48%">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1C1F2B" />
+      <stop offset="100%" stop-color="#11131A" />
+    </linearGradient>
+    <linearGradient id="ringGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#DCE1EE" />
+      <stop offset="55%" stop-color="#646C80" />
+      <stop offset="100%" stop-color="#252936" />
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34D399" />
+      <stop offset="100%" stop-color="#10B981" />
+    </linearGradient>
+    <linearGradient id="titleGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="68%" stop-color="#E5E9F2" />
+      <stop offset="100%" stop-color="#6EE7B7" />
+    </linearGradient>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M 36 0 L 0 0 0 36" fill="none" stroke="#FFFFFF" stroke-opacity="0.03" stroke-width="1" />
+    </pattern>
+  </defs>
+
+  <rect width="1280" height="340" rx="28" fill="url(#bg)" />
+  <rect width="1280" height="340" rx="28" fill="url(#grid)" />
+  <rect width="1280" height="340" rx="28" fill="url(#glowGreen)" />
+  <rect width="1280" height="340" rx="28" fill="url(#glowIndigo)" />
+  <rect x="1" y="1" width="1278" height="338" rx="27" fill="none" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="1.5" />
+
+  <!-- Decorative calendar shield mark -->
+  <g transform="translate(82, 62)">
+    <rect x="8" y="34" width="214" height="196" rx="34" fill="#000000" fill-opacity="0.45" />
+    <rect x="0" y="24" width="214" height="196" rx="32" fill="url(#cardGrad)" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2" />
+    <rect x="0" y="24" width="214" height="52" rx="32" fill="#FFFFFF" fill-opacity="0.04" />
+    <rect x="34" y="0" width="16" height="48" rx="8" fill="url(#ringGrad)" />
+    <rect x="78" y="0" width="16" height="48" rx="8" fill="url(#ringGrad)" />
+    <rect x="122" y="0" width="16" height="48" rx="8" fill="url(#ringGrad)" />
+    <rect x="166" y="0" width="16" height="48" rx="8" fill="url(#ringGrad)" />
+    <circle cx="42" cy="46" r="5" fill="#07080B" />
+    <circle cx="86" cy="46" r="5" fill="#07080B" />
+    <circle cx="130" cy="46" r="5" fill="#07080B" />
+    <circle cx="174" cy="46" r="5" fill="#07080B" />
+    <rect x="26" y="92" width="46" height="46" rx="13" fill="#1DB954" />
+    <path d="M36 111c8-2.6 17-2.1 24 2M38 118c6.5-2 13.5-1.5 19.5 1.5M40 124.5c5-1.4 10.5-1 15 1" stroke="#08120B" stroke-width="3" stroke-linecap="round" fill="none" />
+    <rect x="84" y="92" width="46" height="46" rx="13" fill="#141414" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1.5" />
+    <path d="M98 102h5l8 16v-16h5v26h-5l-8-16v16h-5z" fill="#E50914" />
+    <rect x="142" y="92" width="46" height="46" rx="13" fill="#0061FF" />
+    <path d="M158 106l-7 4.5 7 4.5 7-4.5zm14 0l-7 4.5 7 4.5 7-4.5zM151 119.5l7 4.5 7-4.5-7-4.5zm14 0l7 4.5 7-4.5-7-4.5z" fill="#FFFFFF" />
+    <rect x="26" y="150" width="46" height="46" rx="13" fill="#EC4899" />
+    <text x="49" y="181" text-anchor="middle" font-size="22" font-family="Segoe UI Emoji, Apple Color Emoji, sans-serif">💪</text>
+    <rect x="84" y="150" width="46" height="46" rx="13" fill="#10A37F" />
+    <circle cx="107" cy="173" r="9" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-dasharray="4 3" />
+    <circle cx="176" cy="184" r="34" fill="url(#accentGrad)" stroke="#08090C" stroke-width="6" />
+    <rect x="163" y="182" width="26" height="20" rx="5" fill="#052E16" />
+    <path d="M168 182v-7a8 8 0 0 1 16 0v7" fill="none" stroke="#052E16" stroke-width="4.5" stroke-linecap="round" />
+    <circle cx="176" cy="191" r="2.8" fill="#34D399" />
+  </g>
+
+  <!-- Brand & Author copy -->
+  <g transform="translate(352, 74)">
+    <rect x="0" y="0" width="292" height="32" rx="16" fill="#10B981" fill-opacity="0.14" stroke="#10B981" stroke-opacity="0.38" stroke-width="1.2" />
+    <circle cx="18" cy="16" r="4.5" fill="#34D399" />
+    <text x="32" y="21" fill="#6EE7B7" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Inter, sans-serif" font-size="13" font-weight="700" letter-spacing="0.4">ZERO-KNOWLEDGE · E2EE · PWA</text>
+
+    <text x="0" y="100" fill="url(#titleGrad)" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Inter, sans-serif" font-size="64" font-weight="800" letter-spacing="-2">Calendar Finance</text>
+
+    <text x="0" y="138" fill="#A1A9BC" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Inter, sans-serif" font-size="21" font-weight="500">Calendario animado de suscripciones y gastos</text>
+    <text x="0" y="167" fill="#7D869C" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Inter, sans-serif" font-size="16" font-weight="400">por David Angulo (@DavidAngulo02) · AES-256-GCM · Modo Oscuro OLED</text>
+
+    <g transform="translate(0, 198)">
+      <rect x="0" y="0" width="142" height="34" rx="10" fill="#FFFFFF" fill-opacity="0.06" stroke="#FFFFFF" stroke-opacity="0.1" />
+      <text x="71" y="22" text-anchor="middle" fill="#E5E9F2" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Inter, sans-serif" font-size="13" font-weight="600">32+ Marcas SVG</text>
+
+      <rect x="154" y="0" width="148" height="34" rx="10" fill="#FFFFFF" fill-opacity="0.06" stroke="#FFFFFF" stroke-opacity="0.1" />
+      <text x="228" y="22" text-anchor="middle" fill="#E5E9F2" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Inter, sans-serif" font-size="13" font-weight="600">PBKDF2 · 600k</text>
+
+      <rect x="314" y="0" width="166" height="34" rx="10" fill="#FFFFFF" fill-opacity="0.06" stroke="#FFFFFF" stroke-opacity="0.1" />
+      <text x="397" y="22" text-anchor="middle" fill="#E5E9F2" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Inter, sans-serif" font-size="13" font-weight="600">Supabase + Vercel</text>
+
+      <rect x="492" y="0" width="138" height="34" rx="10" fill="#FFFFFF" fill-opacity="0.06" stroke="#FFFFFF" stroke-opacity="0.1" />
+      <text x="561" y="22" text-anchor="middle" fill="#E5E9F2" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Inter, sans-serif" font-size="13" font-weight="600">Exportar .ICS</text>
+    </g>
+  </g>
+</svg>

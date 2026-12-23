@@ -1,0 +1,327 @@
+import { useCallback, useEffect, useState } from 'react'
+import type {
+  EncryptedEntryRow,
+  SubscriptionEntry,
+  VaultAuthState,
+  VaultSettings,
+} from '../types'
+import {
+  APP_CONFIG,
+  SubscriptionModel,
+  notificationService,
+  recurrenceEngine,
+  vaultService,
+} from '../core'
+import { buildDemoEntries } from '../data/catalog'
+
+export type SyncIndicator = 'idle' | 'encrypting' | 'synced'
+
+/**
+ * Controlador React centralizado que conecta la UI con VaultService (POO / Facade).
+ */
+export function useVault() {
+  const [vault, setVault] = useState<VaultAuthState>({ status: 'booting' })
+  const [entries, setEntries] = useState<SubscriptionEntry[]>([])
+  const [encryptedRows, setEncryptedRows] = useState<EncryptedEntryRow[]>([])
+  const [settings, setSettings] = useState<VaultSettings>({ ...APP_CONFIG.defaultSettings })
+  const [syncIndicator, setSyncIndicator] = useState<SyncIndicator>('idle')
+
+  // Sincronizar tema oscuro/claro y meta theme-color (iPhone Dynamic Island / Android bar)
+  useEffect(() => {
+    const isDark = settings.theme === 'dark'
+    document.documentElement.classList.toggle('dark', isDark)
+    const meta = document.getElementById('meta-theme-color')
+    if (meta) meta.setAttribute('content', isDark ? '#08090C' : '#F4F5F7')
+  }, [settings.theme])
+
+  const pulseSync = useCallback(() => {
+    setSyncIndicator('synced')
+    setTimeout(() => setSyncIndicator('idle'), 1600)
+  }, [])
+
+  const bootstrap = useCallback(async () => {
+    if (!vaultService.isCryptoAvailable()) {
+      alert('Web Crypto API requiere HTTPS o localhost para cifrado E2EE.')
+      return
+    }
+    const result = await vaultService.bootstrap()
+    if (result.kind === 'needs_auth') {
+      setVault({ status: 'needs_auth' })
+    } else if (result.kind === 'needs_vault_setup') {
+      setVault({ status: 'needs_vault_setup', email: result.email, mode: result.mode })
+    } else if (result.envelope) {
+      setVault({
+        status: 'locked',
+        email: result.email,
+        mode: result.mode,
+        envelope: result.envelope,
+      })
+    }
+  }, [])
+
+  useEffect(() => {
+    bootstrap()
+  }, [bootstrap])
+
+  const setupVault = useCallback(
+    async (passphrase: string, includeDemos: boolean) => {
+      if (vault.status !== 'needs_vault_setup') return
+      const seed = includeDemos ? buildDemoEntries(settings.currency) : []
+      const res = await vaultService.setupVault(vault.email, passphrase, settings, seed)
+      setEntries(res.entries)
+      setEncryptedRows(res.encryptedRows)
+      setVault({
+        status: 'unlocked',
+        email: vault.email,
+        mode: vault.mode,
+        userId: res.userId,
+        dek: res.dek,
+        envelope: res.envelope,
+        recoveryKeyJustCreated: res.recoveryKey,
+      })
+    },
+    [vault, settings]
+  )
+
+  const unlockVault = useCallback(
+    async (passphrase: string) => {
+      if (vault.status !== 'locked') return
+      const res = await vaultService.unlockVault(vault.envelope, passphrase)
+      setSettings(res.settings)
+      setEntries(res.entries)
+      setEncryptedRows(res.encryptedRows)
+      if (res.settings.notificationsEnabled) {
+        notificationService.evaluateDueEntries(res.entries).catch(() => {})
+      }
+      setVault({
+        status: 'unlocked',
+        email: vault.email,
+        mode: vault.mode,
+        userId: res.userId,
+        dek: res.dek,
+        envelope: res.envelope,
+        recoveryKeyJustCreated: null,
+      })
+    },
+    [vault]
+  )
+
+  const recoverVault = useCallback(
+    async (recoveryInput: string, newPassphrase: string) => {
+      if (vault.status !== 'locked') return
+      const res = await vaultService.recoverVault(
+        vault.email,
+        vault.envelope,
+        recoveryInput,
+        newPassphrase
+      )
+      setSettings(res.settings)
+      setEntries(res.entries)
+      setEncryptedRows(res.encryptedRows)
+      setVault({
+        status: 'unlocked',
+        email: vault.email,
+        mode: vault.mode,
+        userId: res.userId,
+        dek: res.dek,
+        envelope: res.envelope,
+        recoveryKeyJustCreated: null,
+      })
+    },
+    [vault]
+  )
+
+  const saveEntry = useCallback(
+    async (entry: SubscriptionEntry) => {
+      if (vault.status !== 'unlocked') return
+      setSyncIndicator('encrypting')
+      const normalized = new SubscriptionModel(entry).toJSON()
+      const row = await vaultService.saveEntry(vault.userId, vault.dek, normalized)
+
+      setEntries((prev) => {
+        const idx = prev.findIndex((e) => e.id === normalized.id)
+        if (idx >= 0) {
+          const next = [...prev]
+          next[idx] = normalized
+          return next
+        }
+        return [normalized, ...prev]
+      })
+      setEncryptedRows((prev) => {
+        const idx = prev.findIndex((r) => r.id === row.id)
+        if (idx >= 0) {
+          const next = [...prev]
+          next[idx] = row
+          return next
+        }
+        return [row, ...prev]
+      })
+      pulseSync()
+    },
+    [vault, pulseSync]
+  )
+
+  const deleteEntry = useCallback(
+    async (entryId: string) => {
+      if (vault.status !== 'unlocked') return
+      setSyncIndicator('encrypting')
+      await vaultService.deleteEntry(vault.userId, entryId)
+      setEntries((prev) => prev.filter((e) => e.id !== entryId))
+      setEncryptedRows((prev) => prev.filter((r) => r.id !== entryId))
+      pulseSync()
+    },
+    [vault, pulseSync]
+  )
+
+  const togglePaid = useCallback(
+    async (entryId: string, dateStr: string) => {
+      const target = entries.find((e) => e.id === entryId)
+      if (!target) return
+      const updated = new SubscriptionModel(target).togglePaid(dateStr).toJSON()
+      await saveEntry(updated)
+    },
+    [entries, saveEntry]
+  )
+
+  const toggleActive = useCallback(
+    async (entryId: string) => {
+      const target = entries.find((e) => e.id === entryId)
+      if (!target) return
+      const updated = new SubscriptionModel(target).toggleActive().toJSON()
+      await saveEntry(updated)
+    },
+    [entries, saveEntry]
+  )
+
+  const updateSettings = useCallback(
+    async (partial: Partial<VaultSettings>) => {
+      const next = { ...settings, ...partial }
+      setSettings(next)
+      if (vault.status === 'unlocked') {
+        const updatedEnvelope = await vaultService.saveSettings(
+          vault.userId,
+          vault.email,
+          vault.envelope,
+          vault.dek,
+          next
+        )
+        setVault({ ...vault, envelope: updatedEnvelope })
+      }
+    },
+    [settings, vault]
+  )
+
+  const changePassphrase = useCallback(
+    async (newPassphrase: string) => {
+      if (vault.status !== 'unlocked') return
+      const updatedEnvelope = await vaultService.changePassphrase(
+        vault.userId,
+        vault.email,
+        vault.envelope,
+        vault.dek,
+        newPassphrase
+      )
+      setVault({ ...vault, envelope: updatedEnvelope })
+    },
+    [vault]
+  )
+
+  const regenerateRecovery = useCallback(async () => {
+    if (vault.status !== 'unlocked') return
+    const res = await vaultService.regenerateRecovery(
+      vault.userId,
+      vault.email,
+      vault.envelope,
+      vault.dek
+    )
+    setVault({ ...vault, envelope: res.envelope, recoveryKeyJustCreated: res.recoveryKey })
+  }, [vault])
+
+  const dismissRecoveryKey = useCallback(() => {
+    if (vault.status !== 'unlocked') return
+    setVault({ ...vault, recoveryKeyJustCreated: null })
+  }, [vault])
+
+  const exportBackup = useCallback(() => {
+    if (vault.status !== 'unlocked') return
+    const blob = vaultService.buildBackupBlob(vault.envelope, encryptedRows)
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `calendar-finance-backup-e2ee-${recurrenceEngine.toDateStr(new Date())}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  }, [vault, encryptedRows])
+
+  const importBackup = useCallback(
+    async (file: File): Promise<number> => {
+      if (vault.status !== 'unlocked') throw new Error('Bóveda bloqueada.')
+      const decrypted = await vaultService.decryptBackupFile(vault.dek, file)
+      for (const entry of decrypted) {
+        await saveEntry(entry)
+      }
+      return decrypted.length
+    },
+    [vault, saveEntry]
+  )
+
+  const lockVault = useCallback(() => {
+    if (vault.status !== 'unlocked') return
+    setEntries([])
+    setEncryptedRows([])
+    setVault({
+      status: 'locked',
+      email: vault.email,
+      mode: vault.mode,
+      envelope: vault.envelope,
+    })
+  }, [vault])
+
+  const signOut = useCallback(async () => {
+    setEntries([])
+    setEncryptedRows([])
+    if ((vault.status === 'unlocked' || vault.status === 'locked') && vault.mode === 'supabase') {
+      await vaultService.signOut()
+      setVault({ status: 'needs_auth' })
+    } else {
+      lockVault()
+    }
+  }, [vault, lockVault])
+
+  const resetLocalVault = useCallback(() => {
+    if (!confirm('Esto borrará los datos cifrados locales de este dispositivo. ¿Continuar?')) return
+    vaultService.clearLocal()
+    setEntries([])
+    setEncryptedRows([])
+    setVault({
+      status: 'needs_vault_setup',
+      email: APP_CONFIG.storageKeys.localFallbackEmail,
+      mode: 'local',
+    })
+  }, [])
+
+  return {
+    vault,
+    entries,
+    encryptedRows,
+    settings,
+    syncIndicator,
+    bootstrap,
+    setupVault,
+    unlockVault,
+    recoverVault,
+    saveEntry,
+    deleteEntry,
+    togglePaid,
+    toggleActive,
+    updateSettings,
+    changePassphrase,
+    regenerateRecovery,
+    dismissRecoveryKey,
+    exportBackup,
+    importBackup,
+    lockVault,
+    signOut,
+    resetLocalVault,
+  }
+}
