@@ -42,20 +42,20 @@ alter table public.user_vaults enable row level security;
 
 create policy "user_vaults_select_own"
   on public.user_vaults for select
-  using (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id);
 
 create policy "user_vaults_insert_own"
   on public.user_vaults for insert
-  with check (auth.uid() = user_id);
+  with check ((select auth.uid()) = user_id);
 
 create policy "user_vaults_update_own"
   on public.user_vaults for update
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
 
 create policy "user_vaults_delete_own"
   on public.user_vaults for delete
-  using (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id);
 
 -- ----------------------------------------------------------------------------
 -- 2. Entradas cifradas (suscripciones + gastos generales)
@@ -79,20 +79,20 @@ alter table public.encrypted_entries enable row level security;
 
 create policy "encrypted_entries_select_own"
   on public.encrypted_entries for select
-  using (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id);
 
 create policy "encrypted_entries_insert_own"
   on public.encrypted_entries for insert
-  with check (auth.uid() = user_id);
+  with check ((select auth.uid()) = user_id);
 
 create policy "encrypted_entries_update_own"
   on public.encrypted_entries for update
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
 
 create policy "encrypted_entries_delete_own"
   on public.encrypted_entries for delete
-  using (auth.uid() = user_id);
+  using ((select auth.uid()) = user_id);
 
 -- ----------------------------------------------------------------------------
 -- 3. Trigger automático para updated_at
@@ -100,6 +100,7 @@ create policy "encrypted_entries_delete_own"
 create or replace function public.handle_updated_at()
 returns trigger
 language plpgsql
+set search_path = ''
 as $$
 begin
   new.updated_at = now();
