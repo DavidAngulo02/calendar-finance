@@ -14,16 +14,17 @@ import {
   Sparkles,
 } from 'lucide-react'
 import type { EncryptedEnvelope, VaultMode } from '../types'
-import { cryptoEngine } from '../core'
+import { cryptoEngine, vaultService } from '../core'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 
 interface AuthGateProps {
-  mode: 'needs_auth' | 'needs_vault_setup' | 'locked' | 'recovery_reveal'
+  mode: 'needs_auth' | 'reset_password' | 'needs_vault_setup' | 'locked' | 'recovery_reveal'
   email?: string
   vaultMode?: VaultMode
   envelope?: EncryptedEnvelope
   recoveryKey?: string
   onAuthSuccess?: () => void
+  onPasswordResetSuccess?: () => void
   onSetupVault?: (passphrase: string, includeDemos: boolean) => Promise<void>
   onUnlock?: (passphrase: string) => Promise<void>
   onUnlockWithRecovery?: (recoveryKey: string, newPassphrase: string) => Promise<void>
@@ -38,6 +39,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   vaultMode,
   recoveryKey,
   onAuthSuccess,
+  onPasswordResetSuccess,
   onSetupVault,
   onUnlock,
   onUnlockWithRecovery,
@@ -45,9 +47,11 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   onSignOut,
   onResetLocalVault,
 }) => {
-  const [authTab, setAuthTab] = useState<'login' | 'signup'>('login')
+  const [authTab, setAuthTab] = useState<'login' | 'signup' | 'forgot'>('login')
   const [loginEmail, setLoginEmail] = useState('')
   const [loginPassword, setLoginPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmNewPassword, setConfirmNewPassword] = useState('')
   const [passphrase, setPassphrase] = useState('')
   const [confirmPassphrase, setConfirmPassphrase] = useState('')
   const [showPass, setShowPass] = useState(false)
@@ -69,6 +73,13 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     setInfo('')
     setBusy(true)
     try {
+      if (authTab === 'forgot') {
+        await vaultService.requestPasswordReset(loginEmail)
+        setInfo(
+          'Te enviamos un enlace para restablecer tu contraseña. Revisa tu bandeja de entrada y correo no deseado.'
+        )
+        return
+      }
       if (authTab === 'login') {
         const { error: err } = await supabase.auth.signInWithPassword({
           email: loginEmail.trim(),
@@ -89,6 +100,30 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       onAuthSuccess?.()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error de autenticación.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleResetPasswordSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError('')
+    setInfo('')
+    if (newPassword.length < 6) {
+      setError('La nueva contraseña debe tener al menos 6 caracteres.')
+      return
+    }
+    if (newPassword !== confirmNewPassword) {
+      setError('Las contraseñas no coinciden.')
+      return
+    }
+    setBusy(true)
+    try {
+      await vaultService.updateAccountPassword(newPassword)
+      setInfo('Contraseña actualizada correctamente.')
+      setTimeout(() => onPasswordResetSuccess?.(), 600)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo actualizar la contraseña.')
     } finally {
       setBusy(false)
     }
@@ -198,29 +233,44 @@ export const AuthGate: React.FC<AuthGateProps> = ({
           </span>
         </div>
 
-        {/* 1. LOGIN / REGISTRO SUPABASE */}
+        {/* 1. LOGIN / REGISTRO / RECUPERACIÓN SUPABASE */}
         {mode === 'needs_auth' && (
           <form onSubmit={handleSupabaseAuth} className="space-y-3.5">
-            <div className="grid grid-cols-2 p-1 rounded-2xl mb-1" style={{ background: 'var(--bg-pill)' }}>
-              {(['login', 'signup'] as const).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => {
-                    setAuthTab(tab)
-                    setError('')
-                    setInfo('')
-                  }}
-                  className={`py-2 rounded-xl text-[13.5px] font-semibold cursor-pointer transition-all ${
-                    authTab === tab
-                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
-                      : 'text-[var(--text-secondary)]'
-                  }`}
-                >
-                  {tab === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}
-                </button>
-              ))}
-            </div>
+            {authTab !== 'forgot' ? (
+              <div className="grid grid-cols-2 p-1 rounded-2xl mb-1" style={{ background: 'var(--bg-pill)' }}>
+                {(['login', 'signup'] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => {
+                      setAuthTab(tab)
+                      setError('')
+                      setInfo('')
+                    }}
+                    className={`py-2 rounded-xl text-[13.5px] font-semibold cursor-pointer transition-all ${
+                      authTab === tab
+                        ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
+                        : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {tab === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div
+                className="rounded-2xl p-3 text-[12.5px] leading-relaxed"
+                style={{ background: 'var(--bg-pill)', color: 'var(--text-secondary)' }}
+              >
+                Ingresa tu correo y te enviaremos un enlace para restablecer tu{' '}
+                <strong className="text-[var(--text-primary)]">contraseña de acceso</strong>.
+                <br />
+                <span className="text-[11.5px] opacity-80">
+                  Por seguridad E2EE, al entrar seguirás necesitando tu frase maestra o tu llave
+                  de recuperación para descifrar tus pagos.
+                </span>
+              </div>
+            )}
 
             <input
               type="email"
@@ -237,14 +287,105 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               }}
             />
 
+            {authTab !== 'forgot' && (
+              <div className="relative">
+                <input
+                  type={showPass ? 'text' : 'password'}
+                  required
+                  autoComplete={authTab === 'login' ? 'current-password' : 'new-password'}
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="Contraseña de acceso"
+                  className="w-full px-4 pr-11 py-3 rounded-2xl text-[14.5px] outline-none focus:ring-2 focus:ring-emerald-500/50"
+                  style={{
+                    background: 'var(--bg-surface-elevated)',
+                    border: '1px solid var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPass((v) => !v)}
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 opacity-50 hover:opacity-90 cursor-pointer"
+                >
+                  {showPass ? <EyeOff className="w-4.5 h-4.5" /> : <Eye className="w-4.5 h-4.5" />}
+                </button>
+              </div>
+            )}
+
+            {error && <p className="text-[12.5px] text-rose-400 font-medium">{error}</p>}
+            {info && <p className="text-[12.5px] text-emerald-400 font-medium">{info}</p>}
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full py-3.5 rounded-2xl font-bold text-[15px] flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform bg-emerald-500 text-zinc-950 disabled:opacity-60"
+            >
+              {busy
+                ? 'Enviando...'
+                : authTab === 'forgot'
+                  ? 'Enviar enlace de recuperación'
+                  : authTab === 'login'
+                    ? 'Continuar'
+                    : 'Crear cuenta segura'}
+              <ArrowRight className="w-4.5 h-4.5" />
+            </button>
+
+            {authTab === 'login' && (
+              <div className="text-center pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthTab('forgot')
+                    setError('')
+                    setInfo('')
+                  }}
+                  className="text-[12.5px] font-medium cursor-pointer hover:underline"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  ¿Olvidaste tu contraseña?
+                </button>
+              </div>
+            )}
+
+            {authTab === 'forgot' && (
+              <div className="text-center pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthTab('login')
+                    setError('')
+                    setInfo('')
+                  }}
+                  className="text-[12.5px] font-medium cursor-pointer hover:underline"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  Volver a iniciar sesión
+                </button>
+              </div>
+            )}
+          </form>
+        )}
+
+        {/* 1B. ESTABLECER NUEVA CONTRASEÑA TRAS ABRIR EL ENLACE DEL CORREO */}
+        {mode === 'reset_password' && (
+          <form onSubmit={handleResetPasswordSubmit} className="space-y-3.5">
+            <div
+              className="rounded-2xl p-3 text-[12.5px] leading-relaxed"
+              style={{ background: 'var(--bg-pill)', color: 'var(--text-secondary)' }}
+            >
+              Define una nueva <strong className="text-[var(--text-primary)]">contraseña de acceso</strong>
+              {email ? ` para ${email}` : ''}. Tu bóveda E2EE permanece intacta.
+            </div>
+
             <div className="relative">
               <input
                 type={showPass ? 'text' : 'password'}
                 required
-                autoComplete={authTab === 'login' ? 'current-password' : 'new-password'}
-                value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)}
-                placeholder="Contraseña de acceso"
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Nueva contraseña (mín. 6 caracteres)"
                 className="w-full px-4 pr-11 py-3 rounded-2xl text-[14.5px] outline-none focus:ring-2 focus:ring-emerald-500/50"
                 style={{
                   background: 'var(--bg-surface-elevated)',
@@ -261,17 +402,42 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               </button>
             </div>
 
+            <input
+              type={showPass ? 'text' : 'password'}
+              required
+              autoComplete="new-password"
+              value={confirmNewPassword}
+              onChange={(e) => setConfirmNewPassword(e.target.value)}
+              placeholder="Confirma tu nueva contraseña"
+              className="w-full px-4 py-3 rounded-2xl text-[14.5px] outline-none focus:ring-2 focus:ring-emerald-500/50"
+              style={{
+                background: 'var(--bg-surface-elevated)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--text-primary)',
+              }}
+            />
+
             {error && <p className="text-[12.5px] text-rose-400 font-medium">{error}</p>}
             {info && <p className="text-[12.5px] text-emerald-400 font-medium">{info}</p>}
 
             <button
               type="submit"
               disabled={busy}
-              className="w-full py-3.5 rounded-2xl font-bold text-[15px] flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform bg-emerald-500 text-zinc-950 disabled:opacity-60"
+              className="w-full py-3.5 rounded-2xl font-bold text-[15px] cursor-pointer active:scale-[0.98] transition-transform bg-emerald-500 text-zinc-950 disabled:opacity-60"
             >
-              {busy ? 'Conectando...' : authTab === 'login' ? 'Continuar' : 'Crear cuenta segura'}
-              <ArrowRight className="w-4.5 h-4.5" />
+              {busy ? 'Guardando...' : 'Guardar nueva contraseña'}
             </button>
+
+            {onSignOut && (
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="w-full text-[12px] py-1 cursor-pointer"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                Cancelar y volver al inicio
+              </button>
+            )}
           </form>
         )}
 

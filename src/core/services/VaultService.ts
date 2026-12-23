@@ -239,6 +239,40 @@ export class VaultService {
     return entries
   }
 
+  public isPasswordRecoveryUrl(): boolean {
+    if (typeof window === 'undefined') return false
+    const hash = window.location.hash || ''
+    const search = window.location.search || ''
+    return hash.includes('type=recovery') || search.includes('type=recovery')
+  }
+
+  public subscribeToPasswordRecovery(onRecovery: (email: string) => void): () => void {
+    if (!isSupabaseConfigured || !supabase) return () => {}
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        onRecovery(session?.user?.email || '')
+      }
+    })
+    return () => data.subscription.unsubscribe()
+  }
+
+  public async requestPasswordReset(email: string): Promise<void> {
+    if (!supabase) throw new Error('Supabase no está configurado.')
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: window.location.origin,
+    })
+    if (error) throw error
+  }
+
+  public async updateAccountPassword(newPassword: string): Promise<void> {
+    if (!supabase) throw new Error('Supabase no está configurado.')
+    const { error } = await supabase.auth.updateUser({ password: newPassword })
+    if (error) throw error
+    if (typeof window !== 'undefined' && window.location.hash.includes('type=recovery')) {
+      window.history.replaceState(null, '', window.location.pathname)
+    }
+  }
+
   public async signOut(): Promise<void> {
     if (this.mode === 'supabase' && supabase) {
       await supabase.auth.signOut()

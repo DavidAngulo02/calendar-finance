@@ -44,6 +44,10 @@ export function useVault() {
       alert('Web Crypto API requiere HTTPS o localhost para cifrado E2EE.')
       return
     }
+    if (vaultService.isPasswordRecoveryUrl()) {
+      setVault({ status: 'password_recovery', email: '' })
+      return
+    }
     const result = await vaultService.bootstrap()
     if (result.kind === 'needs_auth') {
       setVault({ status: 'needs_auth' })
@@ -60,7 +64,11 @@ export function useVault() {
   }, [])
 
   useEffect(() => {
+    const unsubscribe = vaultService.subscribeToPasswordRecovery((email) => {
+      setVault({ status: 'password_recovery', email })
+    })
     bootstrap()
+    return unsubscribe
   }, [bootstrap])
 
   const setupVault = useCallback(

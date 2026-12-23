@@ -142,6 +142,17 @@ export function App() {
     return <AuthGate mode="needs_auth" onAuthSuccess={bootstrap} />
   }
 
+  if (vault.status === 'password_recovery') {
+    return (
+      <AuthGate
+        mode="reset_password"
+        email={vault.email}
+        onPasswordResetSuccess={bootstrap}
+        onSignOut={signOut}
+      />
+    )
+  }
+
   if (vault.status === 'needs_vault_setup') {
     return (
       <AuthGate
