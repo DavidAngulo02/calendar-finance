@@ -27,12 +27,13 @@ export class SubscriptionModel implements SubscriptionEntry {
   public readonly notes: string
   public readonly paymentMethod?: string
   public readonly paidDates: string[]
+  public readonly paymentHistory: Record<string, number>
   public readonly active: boolean
   public readonly createdAt: string
   public readonly updatedAt: string
 
   constructor(data: SubscriptionEntry) {
-    if (!data.title?.trim()) throw new Error('El nombre del pago es obligatorio.')
+    if (!data.title?.trim()) throw new Error('El nombre del movimiento es obligatorio.')
     if (!Number.isFinite(data.amount) || data.amount <= 0) {
       throw new Error('El monto debe ser un número mayor a 0.')
     }
@@ -52,6 +53,7 @@ export class SubscriptionModel implements SubscriptionEntry {
     this.notes = data.notes?.trim() ?? ''
     this.paymentMethod = data.paymentMethod?.trim() || undefined
     this.paidDates = Array.isArray(data.paidDates) ? [...data.paidDates] : []
+    this.paymentHistory = data.paymentHistory ? { ...data.paymentHistory } : {}
     this.active = Boolean(data.active)
     const now = new Date().toISOString()
     this.createdAt = data.createdAt || now
@@ -62,13 +64,29 @@ export class SubscriptionModel implements SubscriptionEntry {
     return this.paidDates.includes(dateStr)
   }
 
+  public getAmountOn(dateStr: string): number {
+    const historical = this.paymentHistory[dateStr]
+    if (typeof historical === 'number' && Number.isFinite(historical) && historical > 0) {
+      return historical
+    }
+    return this.amount
+  }
+
   public togglePaid(dateStr: string): SubscriptionModel {
-    const nextPaid = this.isPaidOn(dateStr)
+    const alreadyPaid = this.isPaidOn(dateStr)
+    const nextPaid = alreadyPaid
       ? this.paidDates.filter((d) => d !== dateStr)
       : [...this.paidDates, dateStr]
+    const nextHistory = { ...this.paymentHistory }
+    if (alreadyPaid) {
+      delete nextHistory[dateStr]
+    } else {
+      nextHistory[dateStr] = this.amount
+    }
     return new SubscriptionModel({
       ...this.toJSON(),
       paidDates: nextPaid,
+      paymentHistory: nextHistory,
       updatedAt: new Date().toISOString(),
     })
   }
@@ -85,6 +103,10 @@ export class SubscriptionModel implements SubscriptionEntry {
     switch (this.cycle) {
       case 'weekly':
         return (this.amount * 52) / 12
+      case 'fortnightly':
+        return (this.amount * 26) / 12
+      case 'biweekly':
+        return this.amount * 2
       case 'monthly':
         return this.amount
       case 'quarterly':
@@ -113,6 +135,7 @@ export class SubscriptionModel implements SubscriptionEntry {
       notes: this.notes,
       paymentMethod: this.paymentMethod,
       paidDates: [...this.paidDates],
+      paymentHistory: { ...this.paymentHistory },
       active: this.active,
       createdAt: this.createdAt,
       updatedAt: this.updatedAt,

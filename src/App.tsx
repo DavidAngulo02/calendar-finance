@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { BarChart3, CalendarDays, ListChecks, ListFilter, Lock, Plus, Search, ShieldCheck } from 'lucide-react'
-import type { AppTab, EntryKind, OccurrenceItem, SortMode, SubscriptionEntry } from './types'
+import type { AppTab, CalendarFilter, EntryKind, OccurrenceItem, SortMode, SubscriptionEntry } from './types'
 import { APP_CONFIG, SubscriptionModel, recurrenceEngine } from './core'
 import { useVault } from './hooks/useVault'
 import { AuthGate } from './components/AuthGate'
@@ -50,9 +50,11 @@ export function App() {
   const [flipDirection, setFlipDirection] = useState(1)
   const [sortMode, setSortMode] = useState<SortMode>('date')
   const [hidePaid, setHidePaid] = useState(false)
+  const [calendarFilter, setCalendarFilter] = useState<CalendarFilter>('all')
   const [toast, setToast] = useState<UndoToastState | null>(null)
   const toastTimerRef = useRef<number | null>(null)
   const toastSeqRef = useRef(0)
+  const shortcutHandledRef = useRef(false)
 
   const dismissToast = useCallback(() => {
     if (toastTimerRef.current !== null) {
@@ -155,6 +157,7 @@ export function App() {
         id: crypto.randomUUID(),
         title: `${entry.title} (copia)`,
         paidDates: [],
+        paymentHistory: {},
         createdAt: nowIso,
         updatedAt: nowIso,
       }
@@ -171,6 +174,37 @@ export function App() {
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null)
   const [newEntryDefaultDate, setNewEntryDefaultDate] = useState<string | null>(null)
   const [newEntryDefaultKind, setNewEntryDefaultKind] = useState<EntryKind>('subscription')
+
+  useEffect(() => {
+    if (vault.status !== 'unlocked' || shortcutHandledRef.current) return
+    shortcutHandledRef.current = true
+    const params = new URLSearchParams(window.location.search)
+    const tabParam = params.get('tab')
+    const actionParam = params.get('action')
+    let handled = false
+    if (tabParam === 'stats' || tabParam === 'list' || tabParam === 'vault' || tabParam === 'calendar') {
+      setTab(tabParam)
+      handled = true
+    }
+    if (actionParam === 'new-income') {
+      setTab('calendar')
+      setEditingEntryId(null)
+      setNewEntryDefaultDate(null)
+      setNewEntryDefaultKind('income')
+      setEntryModalOpen(true)
+      handled = true
+    } else if (actionParam === 'new-expense') {
+      setTab('calendar')
+      setEditingEntryId(null)
+      setNewEntryDefaultDate(null)
+      setNewEntryDefaultKind('expense')
+      setEntryModalOpen(true)
+      handled = true
+    }
+    if (handled) {
+      window.history.replaceState(null, '', window.location.pathname)
+    }
+  }, [vault.status])
 
   const isCurrentMonth = viewYear === now.getFullYear() && viewMonth === now.getMonth()
 
@@ -212,7 +246,7 @@ export function App() {
     () =>
       monthOccurrences
         .filter((o) => o.entry.kind === 'income')
-        .reduce((s, o) => s + o.entry.amount, 0),
+        .reduce((s, o) => s + recurrenceEngine.getOccurrenceAmount(o), 0),
     [monthOccurrences]
   )
 
@@ -220,7 +254,7 @@ export function App() {
     () =>
       monthOccurrences
         .filter((o) => o.entry.kind !== 'income')
-        .reduce((s, o) => s + o.entry.amount, 0),
+        .reduce((s, o) => s + recurrenceEngine.getOccurrenceAmount(o), 0),
     [monthOccurrences]
   )
 
@@ -228,15 +262,21 @@ export function App() {
     () =>
       monthOccurrences
         .filter((o) => o.entry.kind !== 'income' && !o.isPaid)
-        .reduce((s, o) => s + o.entry.amount, 0),
+        .reduce((s, o) => s + recurrenceEngine.getOccurrenceAmount(o), 0),
     [monthOccurrences]
   )
 
   const monthBalance = monthIncomeTotal - monthTotal
 
+  const filteredMonthOccurrences = useMemo(() => {
+    if (calendarFilter === 'income') return monthOccurrences.filter((o) => o.entry.kind === 'income')
+    if (calendarFilter === 'outflows') return monthOccurrences.filter((o) => o.entry.kind !== 'income')
+    return monthOccurrences
+  }, [monthOccurrences, calendarFilter])
+
   const selectedDayOccurrences = useMemo(
-    () => (selectedDateStr ? monthOccurrences.filter((o) => o.dateStr === selectedDateStr) : []),
-    [monthOccurrences, selectedDateStr]
+    () => (selectedDateStr ? filteredMonthOccurrences.filter((o) => o.dateStr === selectedDateStr) : []),
+    [filteredMonthOccurrences, selectedDateStr]
   )
 
   const editingEntry = useMemo(
@@ -359,10 +399,14 @@ export function App() {
               title={hidePaid ? 'Mostrando solo pendientes (toca para ver todos)' : 'Ocultar completados'}
               className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
                 hidePaid
-                  ? 'bg-emerald-500 text-zinc-950 shadow-sm shadow-emerald-500/25'
+                  ? 'text-zinc-950 shadow-sm'
                   : 'hover:bg-black/5 dark:hover:bg-white/10'
               }`}
-              style={hidePaid ? undefined : { background: 'var(--bg-pill)', color: 'var(--text-secondary)' }}
+              style={
+                hidePaid
+                  ? { background: 'var(--accent-solid)' }
+                  : { background: 'var(--bg-pill)', color: 'var(--text-secondary)' }
+              }
             >
               <ListFilter className="w-[17px] h-[17px]" strokeWidth={2.2} />
             </button>
@@ -460,6 +504,91 @@ export function App() {
                     </span>
                   </div>
                 )}
+
+                {((settings.monthlyBudget ?? 0) > 0 || ((settings.monthlySavingsGoal ?? 0) > 0 && hasMonthIncome)) && (
+                  <div className="mt-3 mx-auto max-w-[260px] space-y-1.5">
+                    {(settings.monthlyBudget ?? 0) > 0 && (() => {
+                      const budget = settings.monthlyBudget ?? 0
+                      const pct = Math.min(100, Math.max(0, (monthTotal / budget) * 100))
+                      const rawPct = Math.round((monthTotal / budget) * 100)
+                      const barColor = rawPct > 100 ? '#F43F5E' : rawPct >= 80 ? '#F59E0B' : 'var(--accent-solid)'
+                      return (
+                        <div>
+                          <div className="flex items-center justify-between text-[10.5px] font-semibold tabular-nums mb-1" style={{ color: 'var(--text-muted)' }}>
+                            <span>Presupuesto</span>
+                            <span className={rawPct > 100 ? 'text-rose-400' : rawPct >= 80 ? 'text-amber-500' : ''}>
+                              {rawPct}% · {recurrenceEngine.formatMoney(budget, settings.currency)}
+                            </span>
+                          </div>
+                          <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-pill)' }}>
+                            <div
+                              className="h-full rounded-full transition-all duration-300"
+                              style={{ width: `${pct}%`, background: barColor }}
+                            />
+                          </div>
+                        </div>
+                      )
+                    })()}
+                    {(settings.monthlySavingsGoal ?? 0) > 0 && hasMonthIncome && (() => {
+                      const goal = settings.monthlySavingsGoal ?? 0
+                      const pct = Math.min(100, Math.max(0, (monthBalance / goal) * 100))
+                      const rawPct = Math.max(0, Math.round((monthBalance / goal) * 100))
+                      return (
+                        <div>
+                          <div className="flex items-center justify-between text-[10.5px] font-semibold tabular-nums mb-1" style={{ color: 'var(--text-muted)' }}>
+                            <span>Meta ahorro</span>
+                            <span className={monthBalance >= goal ? 'text-emerald-400' : ''}>
+                              {rawPct}% · {recurrenceEngine.formatMoney(goal, settings.currency)}
+                            </span>
+                          </div>
+                          <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-pill)' }}>
+                            <div
+                              className="h-full rounded-full transition-all duration-300"
+                              style={{ width: `${pct}%`, background: monthBalance >= goal ? '#10B981' : 'var(--accent-solid)' }}
+                            />
+                          </div>
+                        </div>
+                      )
+                    })()}
+                  </div>
+                )}
+              </div>
+
+              {/* Filtro rápido de calendario */}
+              <div className="flex items-center justify-center mb-3.5">
+                <div
+                  className="inline-flex items-center gap-1 p-1 rounded-full"
+                  style={{ background: 'var(--bg-pill)', border: '1px solid var(--border-subtle)' }}
+                  role="tablist"
+                  aria-label="Filtrar movimientos del calendario"
+                >
+                  {(
+                    [
+                      { id: 'all', label: 'Todo' },
+                      { id: 'income', label: 'Ingresos' },
+                      { id: 'outflows', label: 'Egresos' },
+                    ] as const
+                  ).map((opt) => {
+                    const active = calendarFilter === opt.id
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setCalendarFilter(opt.id)}
+                        className="px-3.5 py-1 rounded-full text-[12px] font-semibold cursor-pointer transition-colors"
+                        style={
+                          active
+                            ? { background: 'var(--accent-soft)', color: 'var(--accent)' }
+                            : { color: 'var(--text-secondary)' }
+                        }
+                      >
+                        {opt.label}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
 
               <SpiralCalendar
@@ -467,7 +596,7 @@ export function App() {
                 monthIndex={viewMonth}
                 direction={flipDirection}
                 weekStartsOn={settings.weekStartsOn}
-                occurrences={monthOccurrences}
+                occurrences={filteredMonthOccurrences}
                 selectedDateStr={selectedDateStr}
                 onSelectDate={setSelectedDateStr}
                 onPrevMonth={goPrevMonth}
@@ -477,15 +606,27 @@ export function App() {
               />
 
               <UpcomingList
-                title={isCurrentMonth ? 'Próximos' : `Pagos de ${APP_CONFIG.monthsEs[viewMonth]}`}
-                occurrences={monthOccurrences}
+                title={
+                  calendarFilter === 'income'
+                    ? isCurrentMonth
+                      ? 'Próximos ingresos'
+                      : `Ingresos de ${APP_CONFIG.monthsEs[viewMonth]}`
+                    : calendarFilter === 'outflows'
+                      ? isCurrentMonth
+                        ? 'Próximos egresos'
+                        : `Egresos de ${APP_CONFIG.monthsEs[viewMonth]}`
+                      : isCurrentMonth
+                        ? 'Próximos'
+                        : `Pagos de ${APP_CONFIG.monthsEs[viewMonth]}`
+                }
+                occurrences={filteredMonthOccurrences}
                 sortMode={sortMode}
                 hidePaid={hidePaid}
                 onSortChange={setSortMode}
                 onTogglePaid={handleTogglePaid}
                 onDeleteEntry={handleDeleteEntry}
                 onEditEntry={openEditModal}
-                onAddNew={() => openAddModal()}
+                onAddNew={() => openAddModal(undefined, calendarFilter === 'income' ? 'income' : 'subscription')}
                 fallbackCurrency={settings.currency}
               />
             </motion.div>
@@ -505,6 +646,8 @@ export function App() {
             <StatsView
               entries={entries}
               currency={settings.currency}
+              monthlyBudget={settings.monthlyBudget ?? 0}
+              monthlySavingsGoal={settings.monthlySavingsGoal ?? 0}
               onEditEntry={openEditModal}
               onAddIncome={() => openAddModal(undefined, 'income')}
             />
@@ -553,7 +696,11 @@ export function App() {
             whileTap={{ scale: 0.9 }}
             onClick={() => openAddModal()}
             aria-label="Agregar ingreso, suscripción o gasto"
-            className="w-12 h-12 rounded-[18px] bg-gradient-to-br from-emerald-400 to-emerald-600 text-zinc-950 flex items-center justify-center shadow-lg shadow-emerald-500/30 cursor-pointer -mt-4 border-[3px] border-[var(--bg-app)]"
+            className="w-12 h-12 rounded-[18px] text-zinc-950 flex items-center justify-center shadow-lg cursor-pointer -mt-4 border-[3px] border-[var(--bg-app)]"
+            style={{
+              background: 'linear-gradient(135deg, var(--accent), var(--accent-solid))',
+              boxShadow: '0 8px 20px -4px color-mix(in srgb, var(--accent-solid) 45%, transparent)',
+            }}
           >
             <Plus className="w-6 h-6" strokeWidth={2.8} />
           </motion.button>

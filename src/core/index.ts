@@ -5,6 +5,7 @@ export { RecurrenceEngine, recurrenceEngine, type CalendarCell } from './domain/
 export { StatsService, statsService, type StatsSnapshot } from './services/StatsService'
 export { NotificationService, notificationService } from './services/NotificationService'
 export { IcsExportService, icsExportService } from './services/IcsExportService'
+export { CsvExportService, csvExportService } from './services/CsvExportService'
 export { VaultService, vaultService } from './services/VaultService'
 export type { IVaultRepository, EncryptedEntryWrite } from './repositories/IVaultRepository'
 export { VaultRepositoryFactory } from './repositories/VaultRepositoryFactory'

@@ -105,6 +105,17 @@ export const BRAND_CATALOG: BrandDefinition[] = [
   { id: 'nintendo', name: 'Nintendo Online', category: 'Gaming', color: '#E60012', defaultAmount: 99, defaultCycle: 'monthly', keywords: ['switch', 'juegos'] },
   { id: 'uberone', name: 'Uber One', category: 'Transporte', color: '#111111', defaultAmount: 70, defaultCycle: 'monthly', keywords: ['eats', 'delivery', 'viajes'] },
   { id: 'duolingo', name: 'Duolingo Super', category: 'Educación', color: '#58CC02', defaultAmount: 129, defaultCycle: 'monthly', keywords: ['idiomas', 'ingles'] },
+
+  // México (Servicios, Streaming & Bancos)
+  { id: 'meliplus', name: 'Meli+', category: 'Streaming', color: '#8B1FA9', defaultAmount: 99, defaultCycle: 'monthly', keywords: ['mercado libre', 'envios', 'mexico', 'meli'] },
+  { id: 'vix', name: 'ViX Premium', category: 'Streaming', color: '#F04E23', defaultAmount: 119, defaultCycle: 'monthly', keywords: ['televisa', 'univision', 'futbol', 'mexico'] },
+  { id: 'telcel', name: 'Telcel', category: 'Hogar & Servicios', color: '#003B8E', defaultAmount: 399, defaultCycle: 'monthly', keywords: ['celular', 'plan', 'amigo', 'mexico'] },
+  { id: 'telmex', name: 'Telmex Infinitum', category: 'Hogar & Servicios', color: '#0052A5', defaultAmount: 389, defaultCycle: 'monthly', keywords: ['internet', 'wifi', 'telefono', 'mexico'] },
+  { id: 'izzi', name: 'Izzi', category: 'Hogar & Servicios', color: '#FF5A00', defaultAmount: 450, defaultCycle: 'monthly', keywords: ['internet', 'cable', 'wifi', 'mexico'] },
+  { id: 'totalplay', name: 'Totalplay', category: 'Hogar & Servicios', color: '#111827', defaultAmount: 559, defaultCycle: 'monthly', keywords: ['internet', 'fibra', 'tv', 'mexico'] },
+  { id: 'cfe', name: 'CFE', category: 'Hogar & Servicios', color: '#008B46', defaultAmount: 450, defaultCycle: 'monthly', keywords: ['luz', 'electricidad', 'recibo', 'mexico'] },
+  { id: 'bbva', name: 'BBVA', category: 'Finanzas', color: '#004481', defaultAmount: 500, defaultCycle: 'monthly', keywords: ['banco', 'tarjeta', 'credito', 'mexico'] },
+  { id: 'nu', name: 'Nu', category: 'Finanzas', color: '#820AD1', defaultAmount: 500, defaultCycle: 'monthly', keywords: ['nubank', 'tarjeta', 'cajita', 'mexico'] },
 ]
 
 export const BRAND_MAP = new Map<string, BrandDefinition>(BRAND_CATALOG.map((b) => [b.id, b]))

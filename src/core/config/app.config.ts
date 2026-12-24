@@ -26,11 +26,14 @@ export const APP_CONFIG = Object.freeze({
   defaultSettings: Object.freeze<VaultSettings>({
     currency: 'MXN',
     theme: 'dark' as ThemeMode,
+    accentColor: 'emerald',
     weekStartsOn: 1,
     defaultReminderDays: 2,
     notificationsEnabled: false,
     autoLockMinutes: 0,
     showPaidInHero: false,
+    monthlyBudget: 0,
+    monthlySavingsGoal: 0,
   }),
   monthsEs: [
     'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -45,9 +48,11 @@ export const APP_CONFIG = Object.freeze({
   dayNamesShortEs: ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'] as const,
   cycleLabels: Object.freeze<Record<BillingCycle, string>>({
     monthly: 'Mensual',
-    yearly: 'Anual',
-    quarterly: 'Trimestral',
+    biweekly: 'Quincenal',
+    fortnightly: 'Catorcenal (14d)',
     weekly: 'Semanal',
+    quarterly: 'Trimestral',
+    yearly: 'Anual',
     once: 'Pago único',
   }),
   currencies: Object.freeze<Record<CurrencyCode, { symbol: string; locale: string; name: string }>>({

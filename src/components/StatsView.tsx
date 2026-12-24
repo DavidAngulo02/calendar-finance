@@ -1,10 +1,14 @@
 import React, { useMemo } from 'react'
 import { motion } from 'framer-motion'
 import {
+  AlertTriangle,
   ArrowDownRight,
   ArrowUpRight,
   CalendarRange,
+  CheckCircle2,
+  GitCompareArrows,
   Plus,
+  Target,
   TrendingDown,
   TrendingUp,
   Wallet,
@@ -16,6 +20,8 @@ import { EntryIcon } from './EntryIcon'
 interface StatsViewProps {
   entries: SubscriptionEntry[]
   currency: CurrencyCode
+  monthlyBudget?: number
+  monthlySavingsGoal?: number
   onEditEntry: (id: string) => void
   onAddIncome?: () => void
 }
@@ -35,6 +41,8 @@ function formatCompact(val: number): string {
 export const StatsView: React.FC<StatsViewProps> = ({
   entries,
   currency,
+  monthlyBudget = 0,
+  monthlySavingsGoal = 0,
   onEditEntry,
   onAddIncome,
 }) => {
@@ -283,6 +291,259 @@ export const StatsView: React.FC<StatsViewProps> = ({
           )}
         </>
       )}
+
+      {/* Alerta de posibles cobros duplicados */}
+      {stats.duplicates.length > 0 && (
+        <div
+          className="rounded-[24px] p-4 space-y-2.5 border"
+          style={{
+            background: 'rgba(245, 158, 11, 0.08)',
+            borderColor: 'rgba(245, 158, 11, 0.28)',
+          }}
+        >
+          <div className="flex items-center gap-2 text-[14px] font-bold text-amber-500">
+            <AlertTriangle className="w-4.5 h-4.5 shrink-0" />
+            <span>
+              {stats.duplicates.length === 1
+                ? 'Posible cobro duplicado'
+                : `${stats.duplicates.length} posibles cobros duplicados`}
+            </span>
+          </div>
+          <div className="space-y-2">
+            {stats.duplicates.map((group) => (
+              <div
+                key={group.key}
+                className="rounded-2xl p-2.5 space-y-1.5"
+                style={{
+                  background: 'var(--bg-surface)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
+                <div className="text-[12px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                  {group.label} · {group.entries.length} registros activos
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {group.entries.map((entry) => (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      onClick={() => onEditEntry(entry.id)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-semibold cursor-pointer hover:opacity-85 transition-opacity"
+                      style={{
+                        background: 'var(--bg-pill)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      <span className="truncate max-w-[140px]">{entry.title}</span>
+                      <span className="tabular-nums text-amber-500">
+                        {formatMoney(entry.amount, entry.currency)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Presupuesto y meta de ahorro mensual */}
+      {(monthlyBudget > 0 || monthlySavingsGoal > 0) && (() => {
+        const budgetPct = monthlyBudget > 0 ? (stats.comparison.currOutflows / monthlyBudget) * 100 : 0
+        const budgetBarColor =
+          budgetPct > 100 ? '#F43F5E' : budgetPct >= 80 ? '#F59E0B' : 'var(--accent-solid)'
+        const savingsActual = stats.comparison.currNet
+        const savingsPct =
+          monthlySavingsGoal > 0 ? Math.max(0, (savingsActual / monthlySavingsGoal) * 100) : 0
+        const savingsReached = monthlySavingsGoal > 0 && savingsActual >= monthlySavingsGoal
+
+        return (
+          <div className="rounded-[24px] p-4 calendar-card-surface space-y-3.5">
+            <div className="flex items-center gap-2 text-[14.5px] font-bold" style={{ color: 'var(--text-primary)' }}>
+              <Target className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+              Metas de {stats.comparison.currLabel}
+            </div>
+
+            {monthlyBudget > 0 && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[12.5px]">
+                  <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    Presupuesto mensual
+                  </span>
+                  <span
+                    className={`font-bold tabular-nums ${
+                      budgetPct > 100 ? 'text-rose-400' : budgetPct >= 80 ? 'text-amber-500' : ''
+                    }`}
+                    style={budgetPct < 80 ? { color: 'var(--text-primary)' } : undefined}
+                  >
+                    {formatMoney(stats.comparison.currOutflows, currency)} / {formatMoney(monthlyBudget, currency)}
+                  </span>
+                </div>
+                <div className="h-2.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-pill)' }}>
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${Math.min(100, Math.max(0, budgetPct))}%` }}
+                    transition={{ duration: 0.55, ease: 'easeOut' }}
+                    className="h-full rounded-full"
+                    style={{ background: budgetBarColor }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                  <span>{Math.round(budgetPct)}% utilizado</span>
+                  <span>
+                    {budgetPct > 100
+                      ? `Excedido por ${formatMoney(stats.comparison.currOutflows - monthlyBudget, currency)}`
+                      : `Disponible: ${formatMoney(monthlyBudget - stats.comparison.currOutflows, currency)}`}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {monthlySavingsGoal > 0 && (
+              <div className="space-y-1.5 pt-1 border-t first:border-t-0 first:pt-0" style={{ borderColor: 'var(--border-subtle)' }}>
+                <div className="flex items-center justify-between text-[12.5px]">
+                  <span className="font-medium inline-flex items-center gap-1" style={{ color: 'var(--text-secondary)' }}>
+                    {savingsReached && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />}
+                    Meta de ahorro
+                  </span>
+                  <span
+                    className={`font-bold tabular-nums ${
+                      savingsReached ? 'text-emerald-400' : savingsActual < 0 ? 'text-rose-400' : ''
+                    }`}
+                    style={!savingsReached && savingsActual >= 0 ? { color: 'var(--text-primary)' } : undefined}
+                  >
+                    {savingsActual > 0 ? '+' : ''}
+                    {formatMoney(savingsActual, currency)} / {formatMoney(monthlySavingsGoal, currency)}
+                  </span>
+                </div>
+                <div className="h-2.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-pill)' }}>
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${Math.min(100, savingsPct)}%` }}
+                    transition={{ duration: 0.55, ease: 'easeOut', delay: 0.05 }}
+                    className="h-full rounded-full"
+                    style={{ background: savingsReached ? '#10B981' : 'var(--accent-solid)' }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                  <span>{Math.round(savingsPct)}% de la meta</span>
+                  <span>
+                    {savingsReached
+                      ? '¡Meta alcanzada!'
+                      : `Faltan ${formatMoney(monthlySavingsGoal - savingsActual, currency)}`}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        )
+      })()}
+
+      {/* Comparativa mes actual vs mes anterior */}
+      <div className="rounded-[24px] p-4 calendar-card-surface space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-[14.5px] font-bold flex items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
+            <GitCompareArrows className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+            Comparativa mensual
+          </h3>
+          <span className="text-[11px] font-medium capitalize" style={{ color: 'var(--text-muted)' }}>
+            {stats.comparison.prevLabel} vs. {stats.comparison.currLabel}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <div
+            className="rounded-2xl p-3"
+            style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)' }}
+          >
+            <div className="text-[11px] font-medium capitalize" style={{ color: 'var(--text-muted)' }}>
+              Egresos {stats.comparison.currLabel}
+            </div>
+            <div className="text-[16px] font-bold tabular-nums mt-0.5" style={{ color: 'var(--text-primary)' }}>
+              {formatMoney(stats.comparison.currOutflows, currency)}
+            </div>
+            <div className="text-[10.5px] tabular-nums mt-0.5" style={{ color: 'var(--text-muted)' }}>
+              Antes: {formatMoney(stats.comparison.prevOutflows, currency)}
+            </div>
+            {stats.comparison.outflowDeltaPct !== null && (
+              <div
+                className={`text-[11px] font-bold tabular-nums mt-1 ${
+                  stats.comparison.outflowDelta > 0
+                    ? 'text-rose-400'
+                    : stats.comparison.outflowDelta < 0
+                      ? 'text-emerald-400'
+                      : ''
+                }`}
+                style={stats.comparison.outflowDelta === 0 ? { color: 'var(--text-muted)' } : undefined}
+              >
+                {stats.comparison.outflowDelta > 0 ? '↑ +' : stats.comparison.outflowDelta < 0 ? '↓ ' : '= '}
+                {Math.round(Math.abs(stats.comparison.outflowDeltaPct))}% vs. mes ant.
+              </div>
+            )}
+          </div>
+
+          <div
+            className="rounded-2xl p-3"
+            style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)' }}
+          >
+            <div className="text-[11px] font-medium capitalize" style={{ color: 'var(--text-muted)' }}>
+              {stats.hasIncome ? `Balance ${stats.comparison.currLabel}` : 'Diferencia en egresos'}
+            </div>
+            {stats.hasIncome ? (
+              <>
+                <div
+                  className={`text-[16px] font-bold tabular-nums mt-0.5 ${
+                    stats.comparison.currNet >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                  }`}
+                >
+                  {stats.comparison.currNet > 0 ? '+' : ''}
+                  {formatMoney(stats.comparison.currNet, currency)}
+                </div>
+                <div className="text-[10.5px] tabular-nums mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  Antes: {stats.comparison.prevNet > 0 ? '+' : ''}
+                  {formatMoney(stats.comparison.prevNet, currency)}
+                </div>
+                <div
+                  className={`text-[11px] font-bold tabular-nums mt-1 ${
+                    stats.comparison.netDelta > 0
+                      ? 'text-emerald-400'
+                      : stats.comparison.netDelta < 0
+                        ? 'text-rose-400'
+                        : ''
+                  }`}
+                  style={stats.comparison.netDelta === 0 ? { color: 'var(--text-muted)' } : undefined}
+                >
+                  {stats.comparison.netDelta > 0 ? '↑ +' : stats.comparison.netDelta < 0 ? '↓ ' : '= '}
+                  {formatMoney(Math.abs(stats.comparison.netDelta), currency)}
+                </div>
+              </>
+            ) : (
+              <>
+                <div
+                  className={`text-[16px] font-bold tabular-nums mt-0.5 ${
+                    stats.comparison.outflowDelta > 0
+                      ? 'text-rose-400'
+                      : stats.comparison.outflowDelta < 0
+                        ? 'text-emerald-400'
+                        : ''
+                  }`}
+                  style={stats.comparison.outflowDelta === 0 ? { color: 'var(--text-primary)' } : undefined}
+                >
+                  {stats.comparison.outflowDelta > 0 ? '+' : ''}
+                  {formatMoney(stats.comparison.outflowDelta, currency)}
+                </div>
+                <div className="text-[10.5px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  {stats.comparison.outflowDelta > 0
+                    ? 'Más gasto este mes'
+                    : stats.comparison.outflowDelta < 0
+                      ? 'Menos gasto este mes'
+                      : 'Sin cambios'}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
 
       {/* Flujo próximos 6 meses (Ingresos vs. Egresos) */}
       <div className="rounded-[24px] p-4 calendar-card-surface">

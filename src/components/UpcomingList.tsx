@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Check, ChevronDown, Plus, Repeat, RotateCcw, Trash2 } from 'lucide-react'
 import type { CurrencyCode, OccurrenceItem, SortMode } from '../types'
-import { CYCLE_LABELS, formatMoney, formatRelativeDateEs } from '../lib/dates'
+import { CYCLE_LABELS, formatMoney, formatRelativeDateEs, getOccurrenceAmount } from '../lib/dates'
 import { EntryIcon } from './EntryIcon'
 import { SwipeRow } from './SwipeRow'
 
@@ -257,7 +257,7 @@ export const UpcomingList: React.FC<UpcomingListProps> = ({
                             style={isIncome ? undefined : { color: 'var(--text-primary)' }}
                           >
                             {isIncome ? '+' : ''}
-                            {formatMoney(occ.entry.amount, occ.entry.currency)}
+                            {formatMoney(getOccurrenceAmount(occ), occ.entry.currency)}
                           </div>
                         </div>
                       </button>

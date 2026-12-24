@@ -1,8 +1,10 @@
 export type EntryKind = 'subscription' | 'expense' | 'income'
-export type BillingCycle = 'monthly' | 'yearly' | 'weekly' | 'quarterly' | 'once'
+export type BillingCycle = 'monthly' | 'biweekly' | 'fortnightly' | 'yearly' | 'weekly' | 'quarterly' | 'once'
 export type IconType = 'brand' | 'emoji'
 export type SortMode = 'date' | 'amount' | 'name'
 export type ThemeMode = 'dark' | 'light'
+export type AccentColor = 'emerald' | 'sky' | 'violet' | 'amber' | 'rose'
+export type CalendarFilter = 'all' | 'income' | 'outflows'
 export type CurrencyCode = 'MXN' | 'USD' | 'EUR' | 'COP' | 'ARS' | 'CLP' | 'PEN' | 'GBP'
 export type AppTab = 'calendar' | 'list' | 'stats' | 'vault'
 
@@ -22,6 +24,7 @@ export interface SubscriptionEntry {
   notes: string
   paymentMethod?: string
   paidDates: string[] // array of YYYY-MM-DD occurrence dates marked as paid
+  paymentHistory?: Record<string, number> // YYYY-MM-DD -> actual amount paid/received
   active: boolean
   createdAt: string
   updatedAt: string
@@ -30,11 +33,14 @@ export interface SubscriptionEntry {
 export interface VaultSettings {
   currency: CurrencyCode
   theme: ThemeMode
+  accentColor?: AccentColor
   weekStartsOn: 0 | 1 // 0 = Dom, 1 = Lun
   defaultReminderDays: number
   notificationsEnabled: boolean
   autoLockMinutes: number // 0 = nunca mientras esté abierta
   showPaidInHero: boolean
+  monthlyBudget?: number // tope mensual de egresos (0/undefined = desactivado)
+  monthlySavingsGoal?: number // meta de ganancia/ahorro mensual (0/undefined = desactivada)
   displayName?: string
 }
 

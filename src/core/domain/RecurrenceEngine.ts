@@ -92,6 +92,39 @@ export class RecurrenceEngine {
           matches.push(new Date(year, monthIndex, Math.min(anchor.getDate(), daysInMonth)))
         }
         break
+      case 'biweekly': {
+        const monthsDiff = (year - anchor.getFullYear()) * 12 + (monthIndex - anchor.getMonth())
+        if (monthsDiff >= 0) {
+          const anchorDay = anchor.getDate()
+          const candidateDays =
+            anchorDay === 1
+              ? [1, 15]
+              : anchorDay === 15
+                ? [15, daysInMonth]
+                : anchorDay <= 15
+                  ? [Math.min(anchorDay, daysInMonth), Math.min(anchorDay + 15, daysInMonth)]
+                  : [Math.max(1, anchorDay - 15), Math.min(anchorDay, daysInMonth)]
+          const uniqueDays = Array.from(new Set(candidateDays)).sort((a, b) => a - b)
+          for (const d of uniqueDays) {
+            const candidate = new Date(year, monthIndex, d)
+            if (candidate >= anchorMidnight) matches.push(candidate)
+          }
+        }
+        break
+      }
+      case 'fortnightly':
+        if (anchorMidnight <= monthEnd) {
+          const cur = new Date(anchorMidnight)
+          if (cur < monthStart) {
+            const diffDays = Math.floor((monthStart.getTime() - cur.getTime()) / 86_400_000)
+            cur.setDate(cur.getDate() + Math.ceil(diffDays / 14) * 14)
+          }
+          while (cur <= monthEnd) {
+            matches.push(new Date(cur))
+            cur.setDate(cur.getDate() + 14)
+          }
+        }
+        break
       case 'weekly':
         if (anchorMidnight <= monthEnd) {
           const cur = new Date(anchorMidnight)
@@ -119,6 +152,16 @@ export class RecurrenceEngine {
         isToday: this.isSameDay(date, today),
       }
     })
+  }
+
+  public getOccurrenceAmount(occ: OccurrenceItem): number {
+    if (occ.isPaid) {
+      const hist = occ.entry.paymentHistory?.[occ.dateStr]
+      if (typeof hist === 'number' && Number.isFinite(hist) && hist > 0) {
+        return hist
+      }
+    }
+    return occ.entry.amount
   }
 
   public getMonthOccurrences(

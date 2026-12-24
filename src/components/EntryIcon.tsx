@@ -246,6 +246,78 @@ function BrandGlyph({ id }: { id: string }) {
           <path d="M5 13.5a7.5 7.5 0 0 1 14 0" fill="none" stroke="#FFFFFF" strokeWidth="1.2" strokeDasharray="1.5 1.8" />
         </svg>
       )
+    case 'meliplus':
+      return (
+        <svg viewBox="0 0 24 24" className="w-[82%] h-[82%]">
+          <text x="12" y="15.2" textAnchor="middle" fill="#FFFFFF" fontSize="8.2" fontWeight="800" fontFamily="system-ui">
+            M+
+          </text>
+        </svg>
+      )
+    case 'vix':
+      return (
+        <svg viewBox="0 0 24 24" className="w-[78%] h-[78%]">
+          <text x="12" y="15.6" textAnchor="middle" fill="#FFFFFF" fontSize="9.2" fontWeight="900" fontStyle="italic" fontFamily="system-ui">
+            ViX
+          </text>
+        </svg>
+      )
+    case 'telcel':
+      return (
+        <svg viewBox="0 0 24 24" className="w-[70%] h-[70%]" fill="none">
+          <path d="M4.5 10.5a11 11 0 0 1 15 0" stroke="#38BDF8" strokeWidth="1.9" strokeLinecap="round" />
+          <path d="M7.5 13.6a6.5 6.5 0 0 1 9 0" stroke="#FFFFFF" strokeWidth="1.9" strokeLinecap="round" />
+          <circle cx="12" cy="17.2" r="1.9" fill="#FFFFFF" />
+        </svg>
+      )
+    case 'telmex':
+      return (
+        <svg viewBox="0 0 24 24" className="w-[74%] h-[74%]">
+          <path fill="#FFFFFF" d="M5 7.2h14v3H13.6v7.6h-3.2v-7.6H5z" />
+          <circle cx="18.2" cy="16.5" r="2.2" fill="#38BDF8" />
+        </svg>
+      )
+    case 'izzi':
+      return (
+        <svg viewBox="0 0 24 24" className="w-[82%] h-[82%]">
+          <text x="12" y="15.4" textAnchor="middle" fill="#FFFFFF" fontSize="9" fontWeight="900" letterSpacing="-0.5" fontFamily="system-ui">
+            izzi
+          </text>
+        </svg>
+      )
+    case 'totalplay':
+      return (
+        <svg viewBox="0 0 24 24" className="w-[64%] h-[64%]">
+          <path fill="#FFFFFF" d="M7 6.5 19 12 7 17.5V6.5z" />
+          <circle cx="5.2" cy="12" r="1.4" fill="#22D3EE" />
+          <path d="M12 4.5 14 5.5" stroke="#EC4899" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      )
+    case 'cfe':
+      return (
+        <svg viewBox="0 0 24 24" className="w-[82%] h-[82%]">
+          <text x="12" y="15.4" textAnchor="middle" fill="#FFFFFF" fontSize="8.2" fontWeight="900" letterSpacing="0.2" fontFamily="system-ui">
+            CFE
+          </text>
+          <path d="M14.5 5.2 11.4 9.5h2.2l-.9 3" stroke="#FDE047" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        </svg>
+      )
+    case 'bbva':
+      return (
+        <svg viewBox="0 0 24 24" className="w-[84%] h-[84%]">
+          <text x="12" y="15.2" textAnchor="middle" fill="#FFFFFF" fontSize="6.8" fontWeight="800" letterSpacing="0.3" fontFamily="system-ui">
+            BBVA
+          </text>
+        </svg>
+      )
+    case 'nu':
+      return (
+        <svg viewBox="0 0 24 24" className="w-[74%] h-[74%]">
+          <text x="12" y="15.8" textAnchor="middle" fill="#FFFFFF" fontSize="10.2" fontWeight="900" letterSpacing="-0.8" fontFamily="system-ui">
+            Nu
+          </text>
+        </svg>
+      )
     default: {
       const def = BRAND_MAP.get(id)
       const label = def ? def.name.slice(0, 2).toUpperCase() : 'SV'

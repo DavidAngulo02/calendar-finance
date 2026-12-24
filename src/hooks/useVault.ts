@@ -27,13 +27,14 @@ export function useVault() {
   const [syncIndicator, setSyncIndicator] = useState<SyncIndicator>('idle')
   const [authError, setAuthError] = useState('')
 
-  // Sincronizar tema oscuro/claro y meta theme-color (iPhone Dynamic Island / Android bar)
+  // Sincronizar tema oscuro/claro, color de acento y meta theme-color (iPhone Dynamic Island / Android bar)
   useEffect(() => {
     const isDark = settings.theme === 'dark'
     document.documentElement.classList.toggle('dark', isDark)
+    document.documentElement.dataset.accent = settings.accentColor ?? 'emerald'
     const meta = document.getElementById('meta-theme-color')
     if (meta) meta.setAttribute('content', isDark ? '#08090C' : '#F4F5F7')
-  }, [settings.theme])
+  }, [settings.theme, settings.accentColor])
 
   const pulseSync = useCallback(() => {
     setSyncIndicator('synced')
@@ -42,7 +43,8 @@ export function useVault() {
 
   const bootstrap = useCallback(async () => {
     if (!vaultService.isCryptoAvailable()) {
-      alert('Web Crypto API requiere HTTPS o localhost para cifrado E2EE.')
+      setAuthError('Web Crypto API requiere HTTPS o localhost para el cifrado E2EE.')
+      setVault({ status: 'needs_auth' })
       return
     }
     const urlError = vaultService.consumeAuthErrorFromUrl()
@@ -354,7 +356,6 @@ export function useVault() {
   }, [vault, lockVault])
 
   const resetLocalVault = useCallback(() => {
-    if (!confirm('Esto borrará los datos cifrados locales de este dispositivo. ¿Continuar?')) return
     vaultService.clearLocal()
     setEntries([])
     setEncryptedRows([])

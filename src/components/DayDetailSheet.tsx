@@ -2,7 +2,7 @@ import React from 'react'
 import { AnimatePresence, motion, useDragControls } from 'framer-motion'
 import { Check, CheckCheck, Pencil, Plus, X } from 'lucide-react'
 import type { CurrencyCode, OccurrenceItem } from '../types'
-import { CYCLE_LABELS, MONTHS_ES, formatMoney, parseDateStr } from '../lib/dates'
+import { CYCLE_LABELS, MONTHS_ES, formatMoney, getOccurrenceAmount, parseDateStr } from '../lib/dates'
 import { EntryIcon } from './EntryIcon'
 
 interface DayDetailSheetProps {
@@ -30,10 +30,10 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
   const dateObj = dateStr ? parseDateStr(dateStr) : null
   const dayIncome = occurrences
     .filter((o) => o.entry.kind === 'income')
-    .reduce((sum, o) => sum + o.entry.amount, 0)
+    .reduce((sum, o) => sum + getOccurrenceAmount(o), 0)
   const dayOutflows = occurrences
     .filter((o) => o.entry.kind !== 'income')
-    .reduce((sum, o) => sum + o.entry.amount, 0)
+    .reduce((sum, o) => sum + getOccurrenceAmount(o), 0)
   const unpaidItems = occurrences.filter((o) => !o.isPaid)
 
   const summaryText =
@@ -155,7 +155,7 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
                           style={isIncome ? undefined : { color: 'var(--text-primary)' }}
                         >
                           {isIncome ? '+' : ''}
-                          {formatMoney(occ.entry.amount, occ.entry.currency)}
+                          {formatMoney(getOccurrenceAmount(occ), occ.entry.currency)}
                         </div>
                       </div>
                       <button

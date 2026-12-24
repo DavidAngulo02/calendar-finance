@@ -19,6 +19,7 @@
   --punch-hole: #d5d9e2;
   --card-shadow: 0 20px 45px -15px rgba(15, 23, 42, 0.14), 0 4px 12px -4px rgba(15, 23, 42, 0.06);
   --accent: #10b981;
+  --accent-solid: #10b981;
   --accent-soft: rgba(16, 185, 129, 0.12);
   --danger: #f43f5e;
   --safe-top: env(safe-area-inset-top, 0px);
@@ -43,8 +44,54 @@
   --punch-hole: #07080b;
   --card-shadow: 0 28px 60px -20px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.07);
   --accent: #34d399;
+  --accent-solid: #10b981;
   --accent-soft: rgba(52, 211, 153, 0.14);
   --danger: #fb7185;
+}
+
+/* Temas de color de acento personalizables */
+[data-accent="sky"] {
+  --accent: #0284c7;
+  --accent-solid: #0ea5e9;
+  --accent-soft: rgba(14, 165, 233, 0.14);
+}
+.dark[data-accent="sky"] {
+  --accent: #38bdf8;
+  --accent-solid: #0ea5e9;
+  --accent-soft: rgba(56, 189, 248, 0.16);
+}
+
+[data-accent="violet"] {
+  --accent: #7c3aed;
+  --accent-solid: #8b5cf6;
+  --accent-soft: rgba(139, 92, 246, 0.14);
+}
+.dark[data-accent="violet"] {
+  --accent: #a78bfa;
+  --accent-solid: #8b5cf6;
+  --accent-soft: rgba(167, 139, 250, 0.16);
+}
+
+[data-accent="amber"] {
+  --accent: #d97706;
+  --accent-solid: #f59e0b;
+  --accent-soft: rgba(245, 158, 11, 0.14);
+}
+.dark[data-accent="amber"] {
+  --accent: #fbbf24;
+  --accent-solid: #f59e0b;
+  --accent-soft: rgba(251, 191, 36, 0.16);
+}
+
+[data-accent="rose"] {
+  --accent: #e11d48;
+  --accent-solid: #f43f5e;
+  --accent-soft: rgba(244, 63, 94, 0.14);
+}
+.dark[data-accent="rose"] {
+  --accent: #fb7185;
+  --accent-solid: #f43f5e;
+  --accent-soft: rgba(251, 113, 133, 0.16);
 }
 
 * {
@@ -106,14 +153,14 @@ body {
 /* Ambient subtle background glow for dark mode */
 .dark .app-backdrop {
   background:
-    radial-gradient(65% 40% at 50% -5%, rgba(52, 211, 153, 0.08) 0%, transparent 65%),
+    radial-gradient(65% 40% at 50% -5%, var(--accent-soft) 0%, transparent 65%),
     radial-gradient(45% 30% at 85% 20%, rgba(99, 102, 241, 0.07) 0%, transparent 60%),
     var(--bg-app);
 }
 
 .app-backdrop {
   background:
-    radial-gradient(65% 38% at 50% -5%, rgba(16, 185, 129, 0.06) 0%, transparent 65%),
+    radial-gradient(65% 38% at 50% -5%, var(--accent-soft) 0%, transparent 65%),
     var(--bg-app);
 }
 

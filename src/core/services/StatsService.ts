@@ -8,7 +8,6 @@ export interface MonthFlowPoint {
   income: number
   outflows: number
   net: number
-  /** Compatibilidad / alias con total de egresos */
   total: number
   isCurrent: boolean
 }
@@ -20,11 +19,31 @@ export interface CumulativePoint {
   isCurrent: boolean
 }
 
+export interface DuplicateGroup {
+  key: string
+  label: string
+  entries: SubscriptionEntry[]
+}
+
+export interface MonthComparison {
+  currLabel: string
+  prevLabel: string
+  currIncome: number
+  prevIncome: number
+  currOutflows: number
+  prevOutflows: number
+  currNet: number
+  prevNet: number
+  outflowDelta: number
+  outflowDeltaPct: number | null
+  netDelta: number
+}
+
 export interface StatsSnapshot {
   hasIncome: boolean
   monthlySubs: number
   monthlyExpenses: number
-  monthlyTotal: number // Egresos mensuales (suscripciones + gastos)
+  monthlyTotal: number // Egresos mensuales equivalentes (suscripciones + gastos)
   annualTotal: number // Egresos anuales proyectados
   monthlyIncome: number // Ingresos mensuales equivalentes
   annualIncome: number // Ingresos anuales proyectados
@@ -40,11 +59,13 @@ export interface StatsSnapshot {
   maxMonthTotal: number
   topEntries: Array<{ entry: SubscriptionEntry; monthly: number }>
   topIncomes: Array<{ entry: SubscriptionEntry; monthly: number }>
+  comparison: MonthComparison
+  duplicates: DuplicateGroup[]
 }
 
 /**
- * Servicio POO de métricas y proyección financiera (calculado 100% en RAM tras descifrar).
- * Separa ingresos de egresos (suscripciones + gastos) para calcular balance neto y proyección anual.
+ * Servicio POO de métricas, comparativas, detección de duplicados y proyección financiera
+ * (calculado 100% en RAM tras descifrar).
  */
 export class StatsService {
   constructor(private readonly calendar: RecurrenceEngine = recurrenceEngine) {}
@@ -95,23 +116,55 @@ export class StatsService {
       }))
       .sort((a, b) => b.value - a.value)
 
-    // Flujo real proyectado para los próximos 12 meses (incluye pagos únicos y anuales en el mes que caen)
     const activeRaw = models.map((m) => m.toJSON())
-    const next12Flow: MonthFlowPoint[] = Array.from({ length: 12 }).map((_, idx) => {
-      const d = new Date(referenceDate.getFullYear(), referenceDate.getMonth() + idx, 1)
-      const occs = this.calendar.getMonthOccurrences(activeRaw, d.getFullYear(), d.getMonth())
+
+    // Helper para sumar un mes respetando montos históricos (paymentHistory)
+    const sumMonth = (year: number, monthIndex: number) => {
+      const occs = this.calendar.getMonthOccurrences(activeRaw, year, monthIndex)
       let income = 0
       let outflows = 0
       for (const o of occs) {
-        if (o.entry.kind === 'income') income += o.entry.amount
-        else outflows += o.entry.amount
+        const amt = this.calendar.getOccurrenceAmount(o)
+        if (o.entry.kind === 'income') income += amt
+        else outflows += amt
       }
+      return { income, outflows, net: income - outflows }
+    }
+
+    // Comparativa Mes actual vs. Mes anterior
+    const currYear = referenceDate.getFullYear()
+    const currMonth = referenceDate.getMonth()
+    const prevDate = new Date(currYear, currMonth - 1, 1)
+    const currTotals = sumMonth(currYear, currMonth)
+    const prevTotals = sumMonth(prevDate.getFullYear(), prevDate.getMonth())
+    const outflowDelta = currTotals.outflows - prevTotals.outflows
+    const outflowDeltaPct =
+      prevTotals.outflows > 0 ? (outflowDelta / prevTotals.outflows) * 100 : null
+
+    const comparison: MonthComparison = {
+      currLabel: APP_CONFIG.monthsEs[currMonth],
+      prevLabel: APP_CONFIG.monthsEs[prevDate.getMonth()],
+      currIncome: currTotals.income,
+      prevIncome: prevTotals.income,
+      currOutflows: currTotals.outflows,
+      prevOutflows: prevTotals.outflows,
+      currNet: currTotals.net,
+      prevNet: prevTotals.net,
+      outflowDelta,
+      outflowDeltaPct,
+      netDelta: currTotals.net - prevTotals.net,
+    }
+
+    // Flujo real proyectado para los próximos 12 meses
+    const next12Flow: MonthFlowPoint[] = Array.from({ length: 12 }).map((_, idx) => {
+      const d = new Date(currYear, currMonth + idx, 1)
+      const totals = sumMonth(d.getFullYear(), d.getMonth())
       return {
         label: APP_CONFIG.monthsShortEs[d.getMonth()],
-        income,
-        outflows,
-        net: income - outflows,
-        total: outflows,
+        income: totals.income,
+        outflows: totals.outflows,
+        net: totals.net,
+        total: totals.outflows,
         isCurrent: idx === 0,
       }
     })
@@ -140,11 +193,9 @@ export class StatsService {
       .sort((a, b) => b.monthly - a.monthly)
       .slice(0, 5)
 
+    const duplicates = this.detectDuplicates(outflowModels.map((m) => m.toJSON()))
     const hasIncome = incomeModels.length > 0 || next12Flow.some((m) => m.income > 0)
-    const maxMonthTotal = Math.max(
-      ...next6Months.flatMap((m) => [m.income, m.outflows]),
-      1
-    )
+    const maxMonthTotal = Math.max(...next6Months.flatMap((m) => [m.income, m.outflows]), 1)
 
     return {
       hasIncome,
@@ -166,7 +217,42 @@ export class StatsService {
       maxMonthTotal,
       topEntries,
       topIncomes,
+      comparison,
+      duplicates,
     }
+  }
+
+  private detectDuplicates(entries: SubscriptionEntry[]): DuplicateGroup[] {
+    const groups = new Map<string, SubscriptionEntry[]>()
+    for (const entry of entries) {
+      const normalizedTitle = entry.title
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\(copia\)/g, '')
+        .replace(/[^a-z0-9]/g, '')
+        .trim()
+      const key =
+        entry.iconType === 'brand' && entry.kind === 'subscription'
+          ? `brand:${entry.iconKey}`
+          : `title:${entry.kind}:${normalizedTitle}`
+      if (!normalizedTitle && entry.iconType !== 'brand') continue
+      const list = groups.get(key) ?? []
+      list.push(entry)
+      groups.set(key, list)
+    }
+
+    const result: DuplicateGroup[] = []
+    for (const [key, list] of groups.entries()) {
+      if (list.length >= 2) {
+        result.push({
+          key,
+          label: list[0].title,
+          entries: list,
+        })
+      }
+    }
+    return result
   }
 }
 

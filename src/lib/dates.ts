@@ -17,5 +17,6 @@ export const getTodayMidnight = recurrenceEngine.getTodayMidnight.bind(recurrenc
 export const getEntryOccurrencesInMonth = recurrenceEngine.getEntryOccurrencesInMonth.bind(recurrenceEngine)
 export const getMonthOccurrences = recurrenceEngine.getMonthOccurrences.bind(recurrenceEngine)
 export const getNextOccurrence = recurrenceEngine.getNextOccurrence.bind(recurrenceEngine)
+export const getOccurrenceAmount = recurrenceEngine.getOccurrenceAmount.bind(recurrenceEngine)
 export const formatRelativeDateEs = recurrenceEngine.formatRelativeDate.bind(recurrenceEngine)
 export const buildCalendarGrid = recurrenceEngine.buildCalendarGrid.bind(recurrenceEngine)

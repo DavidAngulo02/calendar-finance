@@ -7,17 +7,21 @@ import {
   Database,
   Download,
   Eye,
+  FileSpreadsheet,
   KeyRound,
   Lock,
   LogOut,
   Moon,
+  Palette,
   ShieldCheck,
   Smartphone,
   Sun,
+  Target,
   Upload,
   X,
 } from 'lucide-react'
 import type {
+  AccentColor,
   CurrencyCode,
   EncryptedEnvelope,
   EncryptedEntryRow,
@@ -28,9 +32,18 @@ import type {
 import {
   APP_CONFIG,
   cryptoEngine,
+  csvExportService,
   icsExportService,
   notificationService,
 } from '../core'
+
+const ACCENT_OPTIONS: Array<{ id: AccentColor; label: string; hex: string }> = [
+  { id: 'emerald', label: 'Esmeralda', hex: '#10B981' },
+  { id: 'sky', label: 'Azul', hex: '#0EA5E9' },
+  { id: 'violet', label: 'Violeta', hex: '#8B5CF6' },
+  { id: 'amber', label: 'Ámbar', hex: '#F59E0B' },
+  { id: 'rose', label: 'Rosa', hex: '#F43F5E' },
+]
 
 interface VaultSettingsViewProps {
   email: string
@@ -347,6 +360,35 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
           </div>
         </div>
 
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 text-[14px]" style={{ color: 'var(--text-primary)' }}>
+            <Palette className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+            Color de acento
+          </div>
+          <div className="flex items-center gap-2">
+            {ACCENT_OPTIONS.map((opt) => {
+              const active = (settings.accentColor ?? 'emerald') === opt.id
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    onUpdateSettings({ accentColor: opt.id })
+                    flash(`Color cambiado a ${opt.label}.`)
+                  }}
+                  title={opt.label}
+                  aria-label={`Color ${opt.label}`}
+                  aria-pressed={active}
+                  className={`w-6 h-6 rounded-full cursor-pointer transition-transform ${
+                    active ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-[var(--bg-card)]' : 'opacity-75 hover:opacity-100'
+                  }`}
+                  style={{ background: opt.hex }}
+                />
+              )
+            })}
+          </div>
+        </div>
+
         <div className="flex items-center justify-between">
           <span className="text-[14px]" style={{ color: 'var(--text-primary)' }}>
             Moneda principal
@@ -388,6 +430,69 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
         </div>
       </div>
 
+      {/* Presupuesto y Meta de ahorro */}
+      <div className="rounded-[26px] p-5 calendar-card-surface space-y-3">
+        <div className="flex items-center gap-2">
+          <Target className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+          <h3 className="text-[15px] font-bold" style={{ color: 'var(--text-primary)' }}>
+            Presupuesto y meta mensual
+          </h3>
+        </div>
+        <p className="text-[12px] leading-snug" style={{ color: 'var(--text-muted)' }}>
+          Se cifran dentro de tu bóveda E2EE. Deja en 0 para desactivar.
+        </p>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <div>
+            <label className="block text-[11.5px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+              Tope de egresos ({settings.currency})
+            </label>
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="50"
+              value={settings.monthlyBudget && settings.monthlyBudget > 0 ? settings.monthlyBudget : ''}
+              onChange={(e) => {
+                const raw = Number(e.target.value)
+                onUpdateSettings({ monthlyBudget: Number.isFinite(raw) && raw > 0 ? raw : 0 })
+              }}
+              placeholder="Ej. 10000"
+              className="w-full px-3 py-2 rounded-xl text-[13.5px] font-semibold tabular-nums outline-none focus:ring-2 focus:ring-emerald-500/40"
+              style={{
+                background: 'var(--bg-surface-elevated)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--text-primary)',
+              }}
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11.5px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+              Meta de ahorro ({settings.currency})
+            </label>
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="50"
+              value={settings.monthlySavingsGoal && settings.monthlySavingsGoal > 0 ? settings.monthlySavingsGoal : ''}
+              onChange={(e) => {
+                const raw = Number(e.target.value)
+                onUpdateSettings({ monthlySavingsGoal: Number.isFinite(raw) && raw > 0 ? raw : 0 })
+              }}
+              placeholder="Ej. 4000"
+              className="w-full px-3 py-2 rounded-xl text-[13.5px] font-semibold tabular-nums outline-none focus:ring-2 focus:ring-emerald-500/40"
+              style={{
+                background: 'var(--bg-surface-elevated)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--text-primary)',
+              }}
+            />
+          </div>
+        </div>
+      </div>
+
       {/* Recordatorios & Exportación */}
       <div className="rounded-[26px] p-5 calendar-card-surface space-y-2.5">
         <h3 className="text-[15px] font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
@@ -425,6 +530,22 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
           <span className="flex items-center gap-2.5">
             <CalendarPlus className="w-4 h-4 text-sky-400" />
             Exportar a Apple / Google Calendar (.ics)
+          </span>
+          <Download className="w-4 h-4 opacity-50" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            csvExportService.download(entries)
+            flash('Archivo .csv generado localmente para Excel / Sheets.')
+          }}
+          className="w-full flex items-center justify-between px-3.5 py-3 rounded-2xl cursor-pointer text-[13.5px] font-medium"
+          style={{ background: 'var(--bg-surface-elevated)', color: 'var(--text-primary)' }}
+        >
+          <span className="flex items-center gap-2.5">
+            <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+            Exportar resumen a Excel / Sheets (.csv)
           </span>
           <Download className="w-4 h-4 opacity-50" />
         </button>

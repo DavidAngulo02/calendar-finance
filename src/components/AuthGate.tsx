@@ -67,6 +67,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   const [recoveryInput, setRecoveryInput] = useState('')
   const [copied, setCopied] = useState(false)
   const [savedChecked, setSavedChecked] = useState(false)
+  const [confirmResetLocal, setConfirmResetLocal] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(initialError || '')
   const [info, setInfo] = useState('')
@@ -777,10 +778,19 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 onResetLocalVault && (
                   <button
                     type="button"
-                    onClick={onResetLocalVault}
-                    className="cursor-pointer hover:underline text-rose-400/80"
+                    onClick={() => {
+                      if (!confirmResetLocal) {
+                        setConfirmResetLocal(true)
+                        return
+                      }
+                      setConfirmResetLocal(false)
+                      onResetLocalVault()
+                    }}
+                    className={`cursor-pointer hover:underline ${
+                      confirmResetLocal ? 'text-rose-400 font-bold' : 'text-rose-400/80'
+                    }`}
                   >
-                    Reiniciar local
+                    {confirmResetLocal ? '¿Seguro? Toca para borrar' : 'Reiniciar local'}
                   </button>
                 )
               )}
