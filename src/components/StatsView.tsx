@@ -13,15 +13,19 @@ import {
   TrendingUp,
   Wallet,
 } from 'lucide-react'
-import type { CurrencyCode, SubscriptionEntry } from '../types'
+import type { CurrencyCode, LifestyleBudget, SubscriptionEntry } from '../types'
 import { recurrenceEngine, statsService } from '../core'
 import { EntryIcon } from './EntryIcon'
+import { SmartSavingsCard } from './SmartSavingsCard'
 
 interface StatsViewProps {
   entries: SubscriptionEntry[]
   currency: CurrencyCode
   monthlyBudget?: number
   monthlySavingsGoal?: number
+  lifestyleBudget?: LifestyleBudget
+  onSaveLifestyleBudget?: (budget: LifestyleBudget) => void
+  onApplySavingsGoal?: (monthlyGoal: number) => void
   onEditEntry: (id: string) => void
   onAddIncome?: () => void
 }
@@ -43,6 +47,9 @@ export const StatsView: React.FC<StatsViewProps> = ({
   currency,
   monthlyBudget = 0,
   monthlySavingsGoal = 0,
+  lifestyleBudget,
+  onSaveLifestyleBudget,
+  onApplySavingsGoal,
   onEditEntry,
   onAddIncome,
 }) => {
@@ -438,6 +445,18 @@ export const StatsView: React.FC<StatsViewProps> = ({
           </div>
         )
       })()}
+
+      {/* Algoritmo de ahorro realista sin afectar el estilo de vida */}
+      <SmartSavingsCard
+        entries={entries}
+        monthlyIncome={stats.monthlyIncome}
+        fixedOutflows={stats.monthlyTotal}
+        currency={currency}
+        savedBudget={lifestyleBudget}
+        currentSavingsGoal={monthlySavingsGoal}
+        onSaveBudget={onSaveLifestyleBudget}
+        onApplySavingsGoal={onApplySavingsGoal}
+      />
 
       {/* Comparativa mes actual vs mes anterior */}
       <div className="rounded-[24px] p-4 calendar-card-surface space-y-3">

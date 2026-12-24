@@ -30,6 +30,16 @@ export interface SubscriptionEntry {
   updatedAt: string
 }
 
+export type LifestyleProfile = 'balanced' | 'comfort' | 'saver' | 'custom'
+
+export interface LifestyleBudget {
+  profile: LifestyleProfile
+  groceries: number // Despensa / súper mensual
+  transport: number // Transporte / gasolina mensual
+  social: number // Salidas sociales mensual
+  treats: number // Antojos / gustos mensual
+}
+
 export interface VaultSettings {
   currency: CurrencyCode
   theme: ThemeMode
@@ -41,6 +51,7 @@ export interface VaultSettings {
   showPaidInHero: boolean
   monthlyBudget?: number // tope mensual de egresos (0/undefined = desactivado)
   monthlySavingsGoal?: number // meta de ganancia/ahorro mensual (0/undefined = desactivada)
+  lifestyleBudget?: LifestyleBudget // plan de estilo de vida y ahorro realista
   displayName?: string
 }
 

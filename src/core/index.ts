@@ -6,6 +6,13 @@ export { StatsService, statsService, type StatsSnapshot } from './services/Stats
 export { NotificationService, notificationService } from './services/NotificationService'
 export { IcsExportService, icsExportService } from './services/IcsExportService'
 export { CsvExportService, csvExportService } from './services/CsvExportService'
+export {
+  LIFESTYLE_PRESETS,
+  SavingsPlannerService,
+  savingsPlannerService,
+  type ProfilePreset,
+  type SavingsPlanResult,
+} from './services/SavingsPlannerService'
 export { VaultService, vaultService } from './services/VaultService'
 export type { IVaultRepository, EncryptedEntryWrite } from './repositories/IVaultRepository'
 export { VaultRepositoryFactory } from './repositories/VaultRepositoryFactory'

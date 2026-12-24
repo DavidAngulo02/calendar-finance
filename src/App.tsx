@@ -666,6 +666,12 @@ export function App() {
               currency={settings.currency}
               monthlyBudget={settings.monthlyBudget ?? 0}
               monthlySavingsGoal={settings.monthlySavingsGoal ?? 0}
+              lifestyleBudget={settings.lifestyleBudget}
+              onSaveLifestyleBudget={(lifestyleBudget) => updateSettings({ lifestyleBudget })}
+              onApplySavingsGoal={(monthlySavingsGoal) => {
+                updateSettings({ monthlySavingsGoal })
+                showToast(`Meta mensual actualizada: ${recurrenceEngine.formatMoney(monthlySavingsGoal, settings.currency)}`)
+              }}
               onEditEntry={openEditModal}
               onAddIncome={() => openAddModal(undefined, 'income')}
             />
