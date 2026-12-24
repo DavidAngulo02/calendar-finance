@@ -103,6 +103,9 @@ export const AuthGate: React.FC<AuthGateProps> = ({
         const { data, error: err } = await supabase.auth.signUp({
           email: loginEmail.trim(),
           password: loginPassword,
+          options: {
+            emailRedirectTo: window.location.origin,
+          },
         })
         if (err) throw err
         if (!data.session) {
