@@ -39,6 +39,8 @@ interface VaultSettingsViewProps {
   entries: SubscriptionEntry[]
   encryptedRows: EncryptedEntryRow[]
   settings: VaultSettings
+  deviceRemembered?: boolean
+  onToggleRememberDevice?: (remember: boolean) => Promise<void>
   onUpdateSettings: (partial: Partial<VaultSettings>) => void
   onChangePassphrase: (newPassphrase: string) => Promise<void>
   onRegenerateRecovery: () => Promise<void>
@@ -55,6 +57,8 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
   entries,
   encryptedRows,
   settings,
+  deviceRemembered = false,
+  onToggleRememberDevice,
   onUpdateSettings,
   onChangePassphrase,
   onRegenerateRecovery,
@@ -67,6 +71,7 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
   const [inspectorOpen, setInspectorOpen] = useState(false)
   const [newPassOpen, setNewPassOpen] = useState(false)
   const [newPass, setNewPass] = useState('')
+  const [deviceBusy, setDeviceBusy] = useState(false)
   const [statusMsg, setStatusMsg] = useState('')
   const [notifStatus, setNotifStatus] = useState<string>(notificationService.getPermission())
 
@@ -100,10 +105,31 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
       flash('La frase maestra debe tener al menos 8 caracteres.')
       return
     }
-    await onChangePassphrase(newPass)
-    setNewPass('')
-    setNewPassOpen(false)
-    flash('Frase maestra actualizada sin exponer datos.')
+    try {
+      await onChangePassphrase(newPass)
+      setNewPass('')
+      setNewPassOpen(false)
+      flash('Frase maestra actualizada sin exponer datos.')
+    } catch (err) {
+      flash(err instanceof Error ? err.message : 'No se pudo cambiar la frase maestra.')
+    }
+  }
+
+  const handleToggleDevice = async () => {
+    if (!onToggleRememberDevice || deviceBusy) return
+    setDeviceBusy(true)
+    try {
+      await onToggleRememberDevice(!deviceRemembered)
+      flash(
+        !deviceRemembered
+          ? 'Dispositivo guardado: ya no te pedirá la frase maestra aquí.'
+          : 'Dispositivo olvidado: pedirá tu frase maestra la próxima vez.'
+      )
+    } catch (err) {
+      flash(err instanceof Error ? err.message : 'No se pudo actualizar el dispositivo.')
+    } finally {
+      setDeviceBusy(false)
+    }
   }
 
   const handleFileImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -232,11 +258,54 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
           )}
         </AnimatePresence>
 
+        {onToggleRememberDevice && (
+          <div
+            className="rounded-2xl p-3.5 space-y-2"
+            style={{
+              background: 'var(--bg-surface-elevated)',
+              border: '1px solid var(--border-subtle)',
+            }}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[13.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  Recordar este dispositivo
+                </div>
+                <p className="text-[11.5px] leading-snug mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  {deviceRemembered
+                    ? 'Activo: guarda una llave no exportable en IndexedDB para entrar sin repetir la frase maestra.'
+                    : 'Inactivo: te pedirá la frase maestra cada vez que abras la app.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleToggleDevice}
+                disabled={deviceBusy}
+                className={`px-3 py-1.5 rounded-xl text-[12px] font-bold shrink-0 cursor-pointer transition-colors disabled:opacity-50 ${
+                  deviceRemembered
+                    ? 'bg-rose-500/12 text-rose-400 hover:bg-rose-500/20'
+                    : 'bg-emerald-500 text-zinc-950'
+                }`}
+              >
+                {deviceRemembered ? 'Olvidar' : 'Activar'}
+              </button>
+            </div>
+          </div>
+        )}
+
         <button
           type="button"
           onClick={async () => {
-            await onRegenerateRecovery()
-            flash('Nueva llave de recuperación generada.')
+            try {
+              await onRegenerateRecovery()
+              flash('Nueva llave de recuperación generada.')
+            } catch (err) {
+              flash(
+                err instanceof Error
+                  ? err.message
+                  : 'No se pudo regenerar la llave de recuperación.'
+              )
+            }
           }}
           className="w-full py-2 text-[12px] font-medium cursor-pointer hover:underline"
           style={{ color: 'var(--text-secondary)' }}

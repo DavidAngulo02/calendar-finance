@@ -209,6 +209,24 @@ export class CryptoEngine {
       .join(':')
   }
 
+  /**
+   * Convierte la DEK en una CryptoKey NO exportable (extractable: false)
+   * apta para guardarse en IndexedDB como dispositivo de confianza.
+   */
+  public async toNonExtractableKey(dek: CryptoKey): Promise<CryptoKey> {
+    if (!dek.extractable) return dek
+    const rawBuffer = await crypto.subtle.exportKey('raw', dek)
+    const nonExtractable = await crypto.subtle.importKey(
+      'raw',
+      rawBuffer,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    )
+    new Uint8Array(rawBuffer).fill(0)
+    return nonExtractable
+  }
+
   private randomBytes(length: number): Uint8Array<ArrayBuffer> {
     const buffer = new ArrayBuffer(length)
     const bytes = new Uint8Array(buffer)

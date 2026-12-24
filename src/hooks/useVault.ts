@@ -62,12 +62,30 @@ export function useVault() {
       setVault({ status: 'needs_auth' })
     } else if (result.kind === 'needs_vault_setup') {
       setVault({ status: 'needs_vault_setup', email: result.email, mode: result.mode })
-    } else if (result.envelope) {
+    } else if (result.kind === 'unlocked') {
+      setSettings(result.settings)
+      setEntries(result.entries)
+      setEncryptedRows(result.encryptedRows)
+      if (result.settings.notificationsEnabled) {
+        notificationService.evaluateDueEntries(result.entries).catch(() => {})
+      }
+      setVault({
+        status: 'unlocked',
+        email: result.email,
+        mode: result.mode,
+        userId: result.userId,
+        dek: result.dek,
+        envelope: result.envelope,
+        recoveryKeyJustCreated: null,
+        deviceRemembered: result.deviceRemembered,
+      })
+    } else {
       setVault({
         status: 'locked',
         email: result.email,
         mode: result.mode,
         envelope: result.envelope,
+        deviceRemembered: result.deviceRemembered,
       })
     }
   }, [])
@@ -82,10 +100,16 @@ export function useVault() {
   }, [bootstrap])
 
   const setupVault = useCallback(
-    async (passphrase: string, includeDemos: boolean) => {
+    async (passphrase: string, includeDemos: boolean, rememberDevice = true) => {
       if (vault.status !== 'needs_vault_setup') return
       const seed = includeDemos ? buildDemoEntries(settings.currency) : []
-      const res = await vaultService.setupVault(vault.email, passphrase, settings, seed)
+      const res = await vaultService.setupVault(
+        vault.email,
+        passphrase,
+        settings,
+        seed,
+        rememberDevice
+      )
       setEntries(res.entries)
       setEncryptedRows(res.encryptedRows)
       setVault({
@@ -96,15 +120,16 @@ export function useVault() {
         dek: res.dek,
         envelope: res.envelope,
         recoveryKeyJustCreated: res.recoveryKey,
+        deviceRemembered: res.deviceRemembered,
       })
     },
     [vault, settings]
   )
 
   const unlockVault = useCallback(
-    async (passphrase: string) => {
+    async (passphrase: string, rememberDevice = true) => {
       if (vault.status !== 'locked') return
-      const res = await vaultService.unlockVault(vault.envelope, passphrase)
+      const res = await vaultService.unlockVault(vault.envelope, passphrase, rememberDevice)
       setSettings(res.settings)
       setEntries(res.entries)
       setEncryptedRows(res.encryptedRows)
@@ -119,19 +144,21 @@ export function useVault() {
         dek: res.dek,
         envelope: res.envelope,
         recoveryKeyJustCreated: null,
+        deviceRemembered: res.deviceRemembered,
       })
     },
     [vault]
   )
 
   const recoverVault = useCallback(
-    async (recoveryInput: string, newPassphrase: string) => {
+    async (recoveryInput: string, newPassphrase: string, rememberDevice = true) => {
       if (vault.status !== 'locked') return
       const res = await vaultService.recoverVault(
         vault.email,
         vault.envelope,
         recoveryInput,
-        newPassphrase
+        newPassphrase,
+        rememberDevice
       )
       setSettings(res.settings)
       setEntries(res.entries)
@@ -144,6 +171,7 @@ export function useVault() {
         dek: res.dek,
         envelope: res.envelope,
         recoveryKeyJustCreated: null,
+        deviceRemembered: res.deviceRemembered,
       })
     },
     [vault]
@@ -283,6 +311,20 @@ export function useVault() {
     [vault, saveEntry]
   )
 
+  const setDeviceRemembered = useCallback(
+    async (remember: boolean) => {
+      if (vault.status !== 'unlocked') return
+      if (remember) {
+        await vaultService.rememberDevice(vault.userId, vault.dek, vault.envelope)
+        setVault({ ...vault, deviceRemembered: true })
+      } else {
+        await vaultService.forgetDevice(vault.userId)
+        setVault({ ...vault, deviceRemembered: false })
+      }
+    },
+    [vault]
+  )
+
   const lockVault = useCallback(() => {
     if (vault.status !== 'unlocked') return
     setEntries([])
@@ -292,6 +334,7 @@ export function useVault() {
       email: vault.email,
       mode: vault.mode,
       envelope: vault.envelope,
+      deviceRemembered: vault.deviceRemembered,
     })
   }, [vault])
 
@@ -340,6 +383,7 @@ export function useVault() {
     updateSettings,
     changePassphrase,
     regenerateRecovery,
+    setDeviceRemembered,
     dismissRecoveryKey,
     exportBackup,
     importBackup,

@@ -80,7 +80,13 @@ export type VaultAuthState =
   | { status: 'needs_auth' } // Supabase configured, no session
   | { status: 'password_recovery'; email: string } // Arrived from Supabase reset-password email link
   | { status: 'needs_vault_setup'; email: string; mode: VaultMode } // First time creating E2EE vault
-  | { status: 'locked'; email: string; mode: VaultMode; envelope: EncryptedEnvelope } // Has vault, needs passphrase
+  | {
+      status: 'locked'
+      email: string
+      mode: VaultMode
+      envelope: EncryptedEnvelope
+      deviceRemembered?: boolean
+    } // Has vault, needs passphrase
   | {
       status: 'unlocked'
       email: string
@@ -89,4 +95,5 @@ export type VaultAuthState =
       dek: CryptoKey
       envelope: EncryptedEnvelope
       recoveryKeyJustCreated?: string | null
+      deviceRemembered?: boolean
     }

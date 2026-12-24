@@ -26,9 +26,13 @@ interface AuthGateProps {
   initialError?: string
   onAuthSuccess?: () => void
   onPasswordResetSuccess?: () => void
-  onSetupVault?: (passphrase: string, includeDemos: boolean) => Promise<void>
-  onUnlock?: (passphrase: string) => Promise<void>
-  onUnlockWithRecovery?: (recoveryKey: string, newPassphrase: string) => Promise<void>
+  onSetupVault?: (passphrase: string, includeDemos: boolean, rememberDevice: boolean) => Promise<void>
+  onUnlock?: (passphrase: string, rememberDevice: boolean) => Promise<void>
+  onUnlockWithRecovery?: (
+    recoveryKey: string,
+    newPassphrase: string,
+    rememberDevice: boolean
+  ) => Promise<void>
   onConfirmRecoverySaved?: () => void
   onSignOut?: () => void
   onResetLocalVault?: () => void
@@ -58,6 +62,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   const [confirmPassphrase, setConfirmPassphrase] = useState('')
   const [showPass, setShowPass] = useState(false)
   const [includeDemos, setIncludeDemos] = useState(true)
+  const [rememberDevice, setRememberDevice] = useState(true)
   const [usingRecovery, setUsingRecovery] = useState(false)
   const [recoveryInput, setRecoveryInput] = useState('')
   const [copied, setCopied] = useState(false)
@@ -150,7 +155,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     }
     setBusy(true)
     try {
-      await onSetupVault?.(passphrase, includeDemos)
+      await onSetupVault?.(passphrase, includeDemos, rememberDevice)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo crear la bóveda.')
     } finally {
@@ -167,9 +172,9 @@ export const AuthGate: React.FC<AuthGateProps> = ({
         if (passphrase.length < 8) {
           throw new Error('Define una nueva frase maestra de al menos 8 caracteres.')
         }
-        await onUnlockWithRecovery?.(recoveryInput, passphrase)
+        await onUnlockWithRecovery?.(recoveryInput, passphrase, rememberDevice)
       } else {
-        await onUnlock?.(passphrase)
+        await onUnlock?.(passphrase, rememberDevice)
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al descifrar la bóveda.')
@@ -539,6 +544,24 @@ export const AuthGate: React.FC<AuthGateProps> = ({
               <span>Cargar suscripciones y gastos de ejemplo</span>
             </label>
 
+            <label
+              className="flex items-start gap-2.5 px-3 py-2.5 rounded-2xl cursor-pointer text-[12.5px] leading-snug"
+              style={{ background: 'var(--bg-surface-elevated)', color: 'var(--text-secondary)' }}
+            >
+              <input
+                type="checkbox"
+                checked={rememberDevice}
+                onChange={(e) => setRememberDevice(e.target.checked)}
+                className="w-4 h-4 mt-0.5 accent-emerald-500 shrink-0"
+              />
+              <span>
+                Recordar este dispositivo
+                <span className="block text-[11px] opacity-75">
+                  No volverá a pedir la frase maestra en este navegador.
+                </span>
+              </span>
+            </label>
+
             {error && <p className="text-[12.5px] text-rose-400 font-medium">{error}</p>}
 
             <button
@@ -692,6 +715,24 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 </button>
               </div>
             )}
+
+            <label
+              className="flex items-start gap-2.5 px-3 py-2.5 rounded-2xl cursor-pointer text-[12.5px] leading-snug"
+              style={{ background: 'var(--bg-surface-elevated)', color: 'var(--text-secondary)' }}
+            >
+              <input
+                type="checkbox"
+                checked={rememberDevice}
+                onChange={(e) => setRememberDevice(e.target.checked)}
+                className="w-4 h-4 mt-0.5 accent-emerald-500 shrink-0"
+              />
+              <span>
+                Recordar este dispositivo
+                <span className="block text-[11px] opacity-75">
+                  No volverá a pedir la frase maestra en este navegador.
+                </span>
+              </span>
+            </label>
 
             {error && <p className="text-[12.5px] text-rose-400 font-medium">{error}</p>}
 

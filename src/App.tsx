@@ -34,6 +34,7 @@ export function App() {
     updateSettings,
     changePassphrase,
     regenerateRecovery,
+    setDeviceRemembered,
     dismissRecoveryKey,
     exportBackup,
     importBackup,
@@ -465,6 +466,8 @@ export function App() {
               entries={entries}
               encryptedRows={encryptedRows}
               settings={settings}
+              deviceRemembered={Boolean(vault.deviceRemembered)}
+              onToggleRememberDevice={setDeviceRemembered}
               onUpdateSettings={updateSettings}
               onChangePassphrase={changePassphrase}
               onRegenerateRecovery={regenerateRecovery}

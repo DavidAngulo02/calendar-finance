@@ -7,6 +7,7 @@ import type {
 } from '../../types'
 import { APP_CONFIG } from '../config/app.config'
 import { CryptoEngine, cryptoEngine } from '../crypto/CryptoEngine'
+import { deviceKeyStore } from '../crypto/DeviceKeyStore'
 import { SubscriptionModel } from '../domain/SubscriptionModel'
 import type { IVaultRepository } from '../repositories/IVaultRepository'
 import { VaultRepositoryFactory } from '../repositories/VaultRepositoryFactory'
@@ -20,16 +21,27 @@ export interface UnlockedVaultData {
   encryptedRows: EncryptedEntryRow[]
 }
 
-export interface BootResult {
-  kind: 'needs_auth' | 'needs_vault_setup' | 'locked'
-  mode: VaultMode
-  email: string
-  envelope?: EncryptedEnvelope
-}
+export type BootResult =
+  | { kind: 'needs_auth'; mode: VaultMode; email: string }
+  | { kind: 'needs_vault_setup'; mode: VaultMode; email: string }
+  | {
+      kind: 'locked'
+      mode: VaultMode
+      email: string
+      envelope: EncryptedEnvelope
+      deviceRemembered: boolean
+    }
+  | ({
+      kind: 'unlocked'
+      mode: VaultMode
+      email: string
+      userId: string
+      deviceRemembered: boolean
+    } & UnlockedVaultData)
 
 /**
  * Servicio centralizado de aplicación (Facade Pattern) que orquesta
- * CryptoEngine + IVaultRepository + SubscriptionModel.
+ * CryptoEngine + DeviceKeyStore + IVaultRepository + SubscriptionModel.
  * Garantiza que ningún componente React toque criptografía ni persistencia directamente.
  */
 export class VaultService {
@@ -63,7 +75,12 @@ export class VaultService {
       const email = user.email || 'usuario'
       const envelope = await this.repository.fetchEnvelope(user.id)
       if (!envelope) return { kind: 'needs_vault_setup', mode: 'supabase', email }
-      return { kind: 'locked', mode: 'supabase', email, envelope }
+
+      const auto = await this.tryAutoUnlock(user.id, envelope)
+      if (auto) {
+        return { kind: 'unlocked', mode: 'supabase', email, userId: user.id, deviceRemembered: true, ...auto }
+      }
+      return { kind: 'locked', mode: 'supabase', email, envelope, deviceRemembered: false }
     }
 
     const local = VaultRepositoryFactory.local.getStoredSession()
@@ -74,15 +91,34 @@ export class VaultService {
         email: APP_CONFIG.storageKeys.localFallbackEmail,
       }
     }
-    return { kind: 'locked', mode: 'local', email: local.email, envelope: local.envelope }
+    const localUserId = APP_CONFIG.storageKeys.localUserId
+    const auto = await this.tryAutoUnlock(localUserId, local.envelope)
+    if (auto) {
+      return {
+        kind: 'unlocked',
+        mode: 'local',
+        email: local.email,
+        userId: localUserId,
+        deviceRemembered: true,
+        ...auto,
+      }
+    }
+    return {
+      kind: 'locked',
+      mode: 'local',
+      email: local.email,
+      envelope: local.envelope,
+      deviceRemembered: false,
+    }
   }
 
   public async setupVault(
     email: string,
     passphrase: string,
     initialSettings: VaultSettings,
-    seedEntries: SubscriptionEntry[]
-  ): Promise<UnlockedVaultData & { userId: string; recoveryKey: string }> {
+    seedEntries: SubscriptionEntry[],
+    rememberDevice = true
+  ): Promise<UnlockedVaultData & { userId: string; recoveryKey: string; deviceRemembered: boolean }> {
     const userId = await this.getCurrentUserId()
     const { envelope, dek, recoveryKey } = await this.crypto.createEnvelope(passphrase)
     const encSettings = await this.crypto.encryptSettings(dek, initialSettings)
@@ -102,6 +138,12 @@ export class VaultService {
       normalizedEntries.push(model.toJSON())
     }
 
+    let deviceRemembered = false
+    if (rememberDevice && deviceKeyStore.isSupported()) {
+      await this.rememberDeviceKey(userId, dek, fullEnvelope)
+      deviceRemembered = true
+    }
+
     return {
       userId,
       dek,
@@ -110,31 +152,52 @@ export class VaultService {
       entries: normalizedEntries,
       encryptedRows,
       recoveryKey,
+      deviceRemembered,
     }
   }
 
   public async unlockVault(
     envelope: EncryptedEnvelope,
-    passphrase: string
-  ): Promise<UnlockedVaultData & { userId: string }> {
+    passphrase: string,
+    rememberDevice = true
+  ): Promise<UnlockedVaultData & { userId: string; deviceRemembered: boolean }> {
     const userId = await this.getCurrentUserId()
     const dek = await this.crypto.unlockWithPassphrase(envelope, passphrase)
     const hydrated = await this.hydrate(userId, dek, envelope)
-    return { userId, ...hydrated }
+
+    let deviceRemembered = false
+    if (rememberDevice && deviceKeyStore.isSupported()) {
+      await this.rememberDeviceKey(userId, dek, envelope)
+      deviceRemembered = true
+    } else {
+      await deviceKeyStore.remove(userId)
+    }
+
+    return { userId, deviceRemembered, ...hydrated }
   }
 
   public async recoverVault(
     email: string,
     envelope: EncryptedEnvelope,
     recoveryKeyInput: string,
-    newPassphrase: string
-  ): Promise<UnlockedVaultData & { userId: string }> {
+    newPassphrase: string,
+    rememberDevice = true
+  ): Promise<UnlockedVaultData & { userId: string; deviceRemembered: boolean }> {
     const userId = await this.getCurrentUserId()
     const dek = await this.crypto.unlockWithRecoveryKey(envelope, recoveryKeyInput)
     const updatedEnv = await this.crypto.rewrapPassphrase(envelope, dek, newPassphrase)
     await this.repository.saveEnvelope(userId, email, updatedEnv)
     const hydrated = await this.hydrate(userId, dek, updatedEnv)
-    return { userId, ...hydrated }
+
+    let deviceRemembered = false
+    if (rememberDevice && deviceKeyStore.isSupported()) {
+      await this.rememberDeviceKey(userId, dek, updatedEnv)
+      deviceRemembered = true
+    } else {
+      await deviceKeyStore.remove(userId)
+    }
+
+    return { userId, deviceRemembered, ...hydrated }
   }
 
   public async saveEntry(
@@ -189,8 +252,17 @@ export class VaultService {
     dek: CryptoKey,
     newPassphrase: string
   ): Promise<EncryptedEnvelope> {
+    if (!dek.extractable) {
+      throw new Error(
+        'Por seguridad, bloquea la bóveda y desbloquéala con tu frase maestra actual antes de cambiarla.'
+      )
+    }
     const updatedEnvelope = await this.crypto.rewrapPassphrase(envelope, dek, newPassphrase)
     await this.repository.saveEnvelope(userId, email, updatedEnvelope)
+    const existing = await deviceKeyStore.get(userId)
+    if (existing) {
+      await this.rememberDeviceKey(userId, dek, updatedEnvelope)
+    }
     return updatedEnvelope
   }
 
@@ -200,9 +272,34 @@ export class VaultService {
     envelope: EncryptedEnvelope,
     dek: CryptoKey
   ): Promise<{ envelope: EncryptedEnvelope; recoveryKey: string }> {
+    if (!dek.extractable) {
+      throw new Error(
+        'Por seguridad, bloquea la bóveda y desbloquéala con tu frase maestra antes de regenerar la llave.'
+      )
+    }
     const res = await this.crypto.regenerateRecoveryKey(envelope, dek)
     await this.repository.saveEnvelope(userId, email, res.envelope)
     return res
+  }
+
+  public async rememberDevice(
+    userId: string,
+    dek: CryptoKey,
+    envelope: EncryptedEnvelope
+  ): Promise<void> {
+    if (!deviceKeyStore.isSupported()) {
+      throw new Error('Este navegador no permite guardar dispositivos de confianza.')
+    }
+    await this.rememberDeviceKey(userId, dek, envelope)
+  }
+
+  public async forgetDevice(userId: string): Promise<void> {
+    await deviceKeyStore.remove(userId)
+  }
+
+  public async isDeviceRemembered(userId: string): Promise<boolean> {
+    const rec = await deviceKeyStore.get(userId)
+    return Boolean(rec)
   }
 
   public buildBackupBlob(envelope: EncryptedEnvelope, encryptedRows: EncryptedEntryRow[]): Blob {
@@ -312,6 +409,46 @@ export class VaultService {
 
   public clearLocal(): void {
     VaultRepositoryFactory.local.clear()
+    void deviceKeyStore.remove(APP_CONFIG.storageKeys.localUserId)
+  }
+
+  private async rememberDeviceKey(
+    userId: string,
+    dek: CryptoKey,
+    envelope: EncryptedEnvelope
+  ): Promise<void> {
+    const [nonExtractableDek, vaultFingerprint] = await Promise.all([
+      this.crypto.toNonExtractableKey(dek),
+      this.crypto.getVaultFingerprint(envelope),
+    ])
+    await deviceKeyStore.save({
+      userId,
+      dek: nonExtractableDek,
+      vaultFingerprint,
+      savedAt: new Date().toISOString(),
+    })
+  }
+
+  private async tryAutoUnlock(
+    userId: string,
+    envelope: EncryptedEnvelope
+  ): Promise<UnlockedVaultData | null> {
+    if (!deviceKeyStore.isSupported()) return null
+    const saved = await deviceKeyStore.get(userId)
+    if (!saved) return null
+
+    const currentFingerprint = await this.crypto.getVaultFingerprint(envelope)
+    if (saved.vaultFingerprint !== currentFingerprint) {
+      await deviceKeyStore.remove(userId)
+      return null
+    }
+
+    try {
+      return await this.hydrate(userId, saved.dek, envelope)
+    } catch {
+      await deviceKeyStore.remove(userId)
+      return null
+    }
   }
 
   private async hydrate(
