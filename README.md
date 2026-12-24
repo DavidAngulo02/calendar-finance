@@ -119,15 +119,20 @@ Quería una app para llevar todas mis **suscripciones y gastos recurrentes** en 
 
 ## Características
 
+- **Ingresos, egresos y balance neto** — Registra **suscripciones**, **gastos** e **ingresos** con filtro rápido **`Todo | Ingresos | Egresos`**, balance mensual en el héroe, comparativa mes actual vs. anterior y proyección acumulada a **12 meses**.
+- **Ahorro sin sacrificar tu vida** — Planificador inteligente en *Stats* que descuenta tus fijos y protege **despensa, transporte, salidas sociales y antojos** (3 perfiles sugeridos o montos personalizados) para calcular cuánto ahorrar al mes, por quincena y al año, además de tu presupuesto semanal para gustos.
 - **Calendario físico animado** — Tarjeta con arillos metálicos, perforaciones y transición *page-flip 3D* al cambiar de mes (con flechas o gesto *swipe* en móvil).
-- **Contador héroe con física spring** — El total pendiente del mes se anima suavemente al navegar, agregar gastos o marcar pagos como pagados.
-- **32+ marcas vectoriales integradas (sin CDNs externos)** — Netflix, Prime Video, Disney+, Max, YouTube Premium, Apple TV+, Apple Music, Crunchyroll, Twitch, Paramount+, Spotify, Audible, ChatGPT, Claude, Notion, Figma, Adobe CC, Microsoft 365, Slack, Zoom, iCloud+, Google One, Dropbox, GitHub, Vercel, Supabase, 1Password, Xbox, PlayStation, Nintendo, Uber One y Duolingo.
-- **Gastos con emojis y colores personalizados** — Catálogo por categoría más selector de emoji libre y paleta de colores.
-- **Agrupación inteligente por día** — Si 2 o más pagos caen el mismo día, se apilan visualmente con badge `+N` y abren una hoja de detalle al tocar.
-- **Recordatorios 100% privados** — Notificaciones locales evaluadas en el dispositivo + exportación **`.ics`** con alarmas `VALARM` para Apple Calendar y Google Calendar.
-- **Respaldo cifrado portátil** — Exporta e importa copias de seguridad `.json` manteniendo el cifrado de extremo a extremo.
-- **Multimoneda y multi-ciclo** — `MXN`, `USD`, `EUR`, `COP`, `ARS`, `CLP`, `PEN`, `GBP` con ciclos mensual, anual, trimestral, semanal y pago único (con ajuste automático de fin de mes).
-- **PWA lista para iPhone y Android** — `manifest.webmanifest`, *Service Worker*, iconos PNG, `safe-area-inset` para Dynamic Island y modo offline.
+- **Contador héroe con física spring** — El balance o total pendiente del mes se anima suavemente al navegar, agregar movimientos o marcar pagos como pagados/recibidos.
+- **Ajuste de monto real por fecha (incluyendo día extra 31)** — Ideal para quincenas de meses de 31 días, horas extras o recibos variables. Toca el monto desde el detalle del día (o el badge **`+1 día · Ajustar`**) para guardar el depósito exacto en `paymentHistory` sin alterar tus demás fechas.
+- **41+ marcas vectoriales integradas (sin CDNs externos)** — Streaming, IA, cloud y servicios de **México**: Netflix, Prime Video, Disney+, Max, YouTube Premium, Apple TV+, Apple Music, Crunchyroll, Twitch, Paramount+, Spotify, Audible, **Meli+**, **ViX**, **Telcel**, **Telmex**, **Izzi**, **Totalplay**, **CFE**, **BBVA**, **Nu**, ChatGPT, Claude, Notion, Figma, Adobe CC, Microsoft 365, Slack, Zoom, iCloud+, Google One, Dropbox, GitHub, Vercel, Supabase, 1Password, Xbox, PlayStation, Nintendo, Uber One y Duolingo.
+- **Gastos e ingresos con emojis y colores personalizados** — Catálogo por categoría más selector de emoji libre y paleta de colores.
+- **Temas y color de acento personalizable** — Modo oscuro (OLED) / claro + 5 colores de acento (**Esmeralda, Cielo, Violeta, Ámbar y Rosa**).
+- **Presupuesto mensual, meta de ahorro y duplicados** — Barras de progreso con alertas visuales (80% ámbar / >100% rojo) y detección automática de posibles cobros duplicados.
+- **UX móvil fluida** — Deslizar filas para marcar/eliminar, **Deshacer** con toast, *drag-to-dismiss* en modales, marcar todos los pendientes del día, búsqueda con contadores y duplicar movimientos.
+- **Agrupación inteligente por día** — Si 2 o más movimientos caen el mismo día, se apilan visualmente con badge `+N` y abren una hoja de detalle al tocar.
+- **Recordatorios y exportaciones 100% privados** — Notificaciones locales evaluadas en el dispositivo, exportación **`.ics`** con alarmas `VALARM` para Apple/Google Calendar, **CSV / Excel** (UTF-8 BOM) y respaldo cifrado portátil **`.json`**.
+- **Multimoneda y multi-ciclo** — `MXN`, `USD`, `EUR`, `COP`, `ARS`, `CLP`, `PEN`, `GBP` con ciclos **mensual, quincenal, catorcenal (14d), semanal, trimestral, anual y pago único**.
+- **Dispositivo confiable + PWA moderna** — Opción de recordar el navegador con `CryptoKey` **no extraíble** en IndexedDB, aviso discreto de actualización (*Service Worker*), **shortcuts** de pantalla de inicio (`Nuevo gasto`, `Nuevo ingreso`, `Estadísticas`) y soporte `safe-area-inset` para iPhone y Android.
 - **Funciona desde el primer segundo** — Sin variables de entorno entra en **Bóveda Local E2EE**; al agregar Supabase activa cuentas multi-tenant en la nube sin cambiar código.
 
 ---
@@ -172,27 +177,30 @@ calendar-finance/
     │   ├── config/
     │   │   └── app.config.ts    # Single Source of Truth (crypto, storage, monedas, locale)
     │   ├── crypto/
-    │   │   └── CryptoEngine.ts  # Motor E2EE (PBKDF2, AES-256-GCM, Envelope, Recovery Key)
+    │   │   ├── CryptoEngine.ts    # Motor E2EE (PBKDF2, AES-256-GCM, Envelope, Recovery Key)
+    │   │   └── DeviceKeyStore.ts  # CryptoKey no extraíble en IndexedDB (dispositivo confiable)
     │   ├── domain/
-    │   │   ├── SubscriptionModel.ts  # Entidad de dominio con validaciones y reglas
-    │   │   └── RecurrenceEngine.ts   # Motor de recurrencias, fechas y cuadrícula mensual
+    │   │   ├── SubscriptionModel.ts  # Entidad de dominio, paymentHistory y reglas
+    │   │   └── RecurrenceEngine.ts   # Motor de recurrencias (incl. quincenal/catorcenal)
     │   ├── repositories/
     │   │   ├── IVaultRepository.ts         # Contrato Repository / Strategy
     │   │   ├── SupabaseVaultRepository.ts  # Persistencia cloud multi-tenant E2EE
     │   │   ├── LocalVaultRepository.ts     # Persistencia local cifrada
     │   │   └── VaultRepositoryFactory.ts   # Factory según entorno
     │   └── services/
-    │       ├── VaultService.ts        # Facade que orquesta CryptoEngine + Repository
-    │       ├── StatsService.ts        # KPIs, proyección 6 meses y categorías
-    │       ├── NotificationService.ts # Recordatorios locales Zero-Knowledge
-    │       └── IcsExportService.ts    # Exportador .ics con alarmas VALARM
+    │       ├── VaultService.ts           # Facade que orquesta CryptoEngine + Repository
+    │       ├── StatsService.ts           # KPIs, comparativa, duplicados y proyección 12 meses
+    │       ├── SavingsPlannerService.ts  # Algoritmo de ahorro según estilo de vida
+    │       ├── NotificationService.ts    # Recordatorios locales Zero-Knowledge
+    │       ├── IcsExportService.ts       # Exportador .ics con alarmas VALARM
+    │       └── CsvExportService.ts       # Exportador .csv para Excel / Google Sheets
     ├── hooks/
     │   └── useVault.ts          # Controlador React delgado conectado a VaultService
     ├── data/
-    │   └── catalog.ts           # Catálogo de 32+ marcas, emojis y datos demo
-    ├── components/              # UI animada (SpiralCalendar, EntryModal, StatsView…)
+    │   └── catalog.ts           # Catálogo de 41+ marcas (incl. MX), emojis y datos demo
+    ├── components/              # UI animada (SpiralCalendar, EntryModal, StatsView, SmartSavingsCard…)
     ├── types/                   # Tipos TypeScript compartidos
-    └── App.tsx                  # Shell principal y navegación móvil
+    └── App.tsx                  # Shell principal, filtros y navegación móvil
 ```
 
 ---
@@ -253,14 +261,20 @@ El SMTP integrado de Supabase **solo envía a miembros de tu organización** y t
 ## Roadmap
 
 - [x] Calendario físico con arillos y animación *flip 3D*
-- [x] 32+ íconos de marcas SVG + gastos con emojis
-- [x] Arquitectura Zero-Knowledge E2EE (`PBKDF2 600k` + `AES-256-GCM`)
+- [x] 41+ íconos de marcas SVG (incl. México: Meli+, ViX, Telcel, Telmex, Izzi, Totalplay, CFE, BBVA, Nu) + emojis
+- [x] Arquitectura Zero-Knowledge E2EE (`PBKDF2 600k` + `AES-256-GCM`) y dispositivo confiable (IndexedDB)
 - [x] Arquitectura POO modular centralizada (`src/core/`)
-- [x] Estadísticas, exportación `.ics` y respaldos cifrados `.json`
-- [ ] Detección automática de cobros duplicados
-- [ ] Plataformas locales adicionales (Meli+, Telcel, Izzi, Totalplay, CFE, Vix)
-- [ ] Selector de color de acento personalizado
-- [ ] Presupuesto mensual con alertas visuales
+- [x] Ingresos, balance neto, gráfica comparativa y proyección acumulada a 12 meses
+- [x] Frecuencias quincenal y catorcenal (14d) + ajuste de monto real por fecha (`+1 día` en mes de 31)
+- [x] Algoritmo **Ahorro sin sacrificar tu vida** (despensa, transporte, salidas sociales y antojos)
+- [x] Filtro rápido en calendario (`Todo | Ingresos | Egresos`)
+- [x] Comparativa mes actual vs. anterior y detección automática de cobros duplicados
+- [x] Presupuesto mensual y meta de ahorro con alertas visuales
+- [x] Selector de color de acento (5 paletas)
+- [x] Exportación `.ics`, **`.csv` (Excel/Sheets)** y respaldos cifrados `.json`
+- [x] UX móvil (swipe, Deshacer, drag-to-dismiss, actualización discreta PWA y shortcuts)
+- [ ] Conversión automática multimoneda (tipo de cambio)
+- [ ] Widgets nativos / accesos rápidos de pantalla de bloqueo
 
 ---
 
