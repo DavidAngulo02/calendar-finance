@@ -10,6 +10,7 @@ export {
   LIFESTYLE_PRESETS,
   SavingsPlannerService,
   savingsPlannerService,
+  type MonthSavingsGoalStatus,
   type ProfilePreset,
   type SavingsPlanResult,
 } from './services/SavingsPlannerService'

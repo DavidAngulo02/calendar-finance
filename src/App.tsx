@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { BarChart3, CalendarDays, ListChecks, ListFilter, Lock, Plus, Search, ShieldCheck } from 'lucide-react'
 import type { AppTab, CalendarFilter, EntryKind, OccurrenceItem, SortMode, SubscriptionEntry } from './types'
-import { APP_CONFIG, SubscriptionModel, recurrenceEngine } from './core'
+import { APP_CONFIG, SubscriptionModel, recurrenceEngine, savingsPlannerService } from './core'
 import { useVault } from './hooks/useVault'
 import { AuthGate } from './components/AuthGate'
 import { AnimatedCounter } from './components/AnimatedCounter'
@@ -547,22 +547,72 @@ export function App() {
                       )
                     })()}
                     {(settings.monthlySavingsGoal ?? 0) > 0 && hasMonthIncome && (() => {
-                      const goal = settings.monthlySavingsGoal ?? 0
-                      const pct = Math.min(100, Math.max(0, (monthBalance / goal) * 100))
-                      const rawPct = Math.max(0, Math.round((monthBalance / goal) * 100))
-                      return (
-                        <div>
-                          <div className="flex items-center justify-between text-[10.5px] font-semibold tabular-nums mb-1" style={{ color: 'var(--text-muted)' }}>
-                            <span>Meta ahorro</span>
-                            <span className={monthBalance >= goal ? 'text-emerald-400' : ''}>
-                              {rawPct}% · {recurrenceEngine.formatMoney(goal, settings.currency)}
-                            </span>
+                      const baseGoal = settings.monthlySavingsGoal ?? 0
+                      const goalInfo = savingsPlannerService.computeMonthSavingsGoal(
+                        baseGoal,
+                        settings.savingsStartDate,
+                        viewYear,
+                        viewMonth,
+                        monthOccurrences
+                      )
+                      const lifestyleTotal = settings.lifestyleBudget
+                        ? Math.max(0, settings.lifestyleBudget.groceries) +
+                          Math.max(0, settings.lifestyleBudget.transport) +
+                          Math.max(0, settings.lifestyleBudget.social) +
+                          Math.max(0, settings.lifestyleBudget.treats)
+                        : 0
+
+                      if (goalInfo.status === 'not_started') {
+                        return (
+                          <div className="pt-0.5 text-center text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                            Ahorro inicia el{' '}
+                            <strong style={{ color: 'var(--text-secondary)' }}>{goalInfo.startDateLabel}</strong>
+                            {' · '}Meta mensual {recurrenceEngine.formatMoney(baseGoal, settings.currency)}
                           </div>
-                          <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-pill)' }}>
-                            <div
-                              className="h-full rounded-full transition-all duration-300"
-                              style={{ width: `${pct}%`, background: monthBalance >= goal ? '#10B981' : 'var(--accent-solid)' }}
-                            />
+                        )
+                      }
+
+                      const effectiveGoal = goalInfo.effectiveGoal
+                      const realSavings = lifestyleTotal > 0 ? monthBalance - lifestyleTotal : monthBalance
+                      const pct = effectiveGoal > 0 ? Math.min(100, Math.max(0, (realSavings / effectiveGoal) * 100)) : 0
+                      const rawPct = effectiveGoal > 0 ? Math.max(0, Math.round((realSavings / effectiveGoal) * 100)) : 0
+                      const availableToLive = monthBalance - effectiveGoal
+                      const isPartial = goalInfo.status === 'partial'
+
+                      return (
+                        <div className="space-y-1.5">
+                          <div>
+                            <div className="flex items-center justify-between gap-2 text-[10.5px] font-semibold tabular-nums mb-1" style={{ color: 'var(--text-muted)' }}>
+                              <span className="truncate">
+                                {isPartial && goalInfo.totalCount > 0
+                                  ? `Ahorro (${goalInfo.includedCount}/${goalInfo.totalCount} quinc. · ${goalInfo.startDateLabel})`
+                                  : isPartial
+                                    ? `Ahorro (desde ${goalInfo.startDateLabel})`
+                                    : 'Meta ahorro'}
+                              </span>
+                              <span className={`shrink-0 ${realSavings >= effectiveGoal ? 'text-emerald-400' : ''}`}>
+                                {rawPct}% · {recurrenceEngine.formatMoney(effectiveGoal, settings.currency)}
+                              </span>
+                            </div>
+                            <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-pill)' }}>
+                              <div
+                                className="h-full rounded-full transition-all duration-300"
+                                style={{ width: `${pct}%`, background: realSavings >= effectiveGoal ? '#10B981' : 'var(--accent-solid)' }}
+                              />
+                            </div>
+                          </div>
+
+                          <div
+                            className="flex items-center justify-between text-[10.5px] font-medium tabular-nums pt-0.5"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            <span>Apartado: {recurrenceEngine.formatMoney(effectiveGoal, settings.currency)}</span>
+                            <span>
+                              Para vivir:{' '}
+                              <strong className={availableToLive < 0 ? 'text-rose-400' : ''} style={availableToLive >= 0 ? { color: 'var(--text-primary)' } : undefined}>
+                                {recurrenceEngine.formatMoney(availableToLive, settings.currency)}
+                              </strong>
+                            </span>
                           </div>
                         </div>
                       )
@@ -666,8 +716,10 @@ export function App() {
               currency={settings.currency}
               monthlyBudget={settings.monthlyBudget ?? 0}
               monthlySavingsGoal={settings.monthlySavingsGoal ?? 0}
+              savingsStartDate={settings.savingsStartDate}
               lifestyleBudget={settings.lifestyleBudget}
               onSaveLifestyleBudget={(lifestyleBudget) => updateSettings({ lifestyleBudget })}
+              onSaveSavingsStartDate={(savingsStartDate) => updateSettings({ savingsStartDate })}
               onApplySavingsGoal={(monthlySavingsGoal) => {
                 updateSettings({ monthlySavingsGoal })
                 showToast(`Meta mensual actualizada: ${recurrenceEngine.formatMoney(monthlySavingsGoal, settings.currency)}`)

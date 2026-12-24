@@ -51,6 +51,7 @@ export interface VaultSettings {
   showPaidInHero: boolean
   monthlyBudget?: number // tope mensual de egresos (0/undefined = desactivado)
   monthlySavingsGoal?: number // meta de ganancia/ahorro mensual (0/undefined = desactivada)
+  savingsStartDate?: string // YYYY-MM-DD fecha desde la que inicia el ahorro (ej. próxima quincena)
   lifestyleBudget?: LifestyleBudget // plan de estilo de vida y ahorro realista
   displayName?: string
 }

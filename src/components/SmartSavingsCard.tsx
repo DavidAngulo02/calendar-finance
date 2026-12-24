@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
+  Calendar,
   Car,
   Check,
   ChevronDown,
@@ -28,6 +29,8 @@ interface SmartSavingsCardProps {
   currency: CurrencyCode
   savedBudget?: LifestyleBudget
   currentSavingsGoal: number
+  savingsStartDate?: string
+  onSaveSavingsStartDate?: (dateStr: string | undefined) => void
   onSaveBudget?: (budget: LifestyleBudget) => void
   onApplySavingsGoal?: (monthlyGoal: number) => void
 }
@@ -76,6 +79,8 @@ export const SmartSavingsCard: React.FC<SmartSavingsCardProps> = ({
   currency,
   savedBudget,
   currentSavingsGoal,
+  savingsStartDate,
+  onSaveSavingsStartDate,
   onSaveBudget,
   onApplySavingsGoal,
 }) => {
@@ -312,10 +317,15 @@ export const SmartSavingsCard: React.FC<SmartSavingsCardProps> = ({
                   border: '1px solid var(--border-subtle)',
                 }}
               >
-                <div className="flex items-center gap-1.5 mb-1">
-                  <span style={{ color: field.color }}>{field.icon}</span>
-                  <span className="text-[11.5px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
-                    {field.label}
+                <div className="flex items-center justify-between gap-1 mb-1">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span style={{ color: field.color }} className="shrink-0">{field.icon}</span>
+                    <span className="text-[11.5px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                      {field.label}
+                    </span>
+                  </div>
+                  <span className="text-[9.5px] font-medium shrink-0" style={{ color: 'var(--text-muted)' }}>
+                    / mes
                   </span>
                 </div>
                 <input
@@ -354,6 +364,48 @@ export const SmartSavingsCard: React.FC<SmartSavingsCardProps> = ({
               Ojo: ya tienes gastos fijos de{' '}
               <strong className="text-amber-500">{plan.overlappingCategories.join(', ')}</strong>.
               Pon aquí solo el extra variable para no contarlos doble.
+            </div>
+          )}
+
+          {/* Fecha desde la que inicia el ahorro */}
+          {onSaveSavingsStartDate && (
+            <div
+              className="rounded-2xl p-3 space-y-1.5"
+              style={{
+                background: 'var(--bg-surface-elevated)',
+                border: '1px solid var(--border-subtle)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  <Calendar className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                  ¿Desde cuándo inicia tu ahorro?
+                </label>
+                {savingsStartDate && (
+                  <button
+                    type="button"
+                    onClick={() => onSaveSavingsStartDate(undefined)}
+                    className="text-[10.5px] font-semibold cursor-pointer hover:underline"
+                    style={{ color: 'var(--accent)' }}
+                  >
+                    Limpiar
+                  </button>
+                )}
+              </div>
+              <input
+                type="date"
+                value={savingsStartDate ?? ''}
+                onChange={(e) => onSaveSavingsStartDate(e.target.value || undefined)}
+                className="block w-full min-w-0 max-w-full h-[38px] appearance-none px-3 rounded-xl text-[13px] font-semibold outline-none"
+                style={{
+                  background: 'var(--bg-surface)',
+                  color: 'var(--text-primary)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              />
+              <div className="text-[10.5px] leading-snug" style={{ color: 'var(--text-muted)' }}>
+                Si empiezas el día 31, tu app no te exigirá el mes completo: solo contará las quincenas desde esa fecha.
+              </div>
             </div>
           )}
 

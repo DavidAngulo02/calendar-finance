@@ -1,5 +1,15 @@
-import type { LifestyleBudget, LifestyleProfile, SubscriptionEntry } from '../../types'
+import type { LifestyleBudget, LifestyleProfile, OccurrenceItem, SubscriptionEntry } from '../../types'
+import { APP_CONFIG } from '../config/app.config'
 import { SubscriptionModel } from '../domain/SubscriptionModel'
+
+export interface MonthSavingsGoalStatus {
+  status: 'disabled' | 'not_started' | 'partial' | 'active'
+  effectiveGoal: number
+  ratio: number
+  includedCount: number
+  totalCount: number
+  startDateLabel: string
+}
 
 export interface ProfilePreset {
   id: Exclude<LifestyleProfile, 'custom'>
@@ -160,6 +170,130 @@ export class SavingsPlannerService {
       status,
       tip,
       overlappingCategories,
+    }
+  }
+
+  /**
+   * Calcula la meta efectiva de ahorro de un mes específico respetando la fecha de inicio
+   * elegida por el usuario (savingsStartDate).
+   * - Si el mes está completo antes del inicio → 'not_started' ($0).
+   * - Si el inicio cae dentro del mes → prorratea según las quincenas/ingresos desde esa fecha.
+   * - Si el inicio es anterior al mes (o no se definió) → 100% ('active').
+   */
+  public computeMonthSavingsGoal(
+    monthlyGoal: number,
+    savingsStartDate: string | undefined,
+    year: number,
+    monthIndex: number,
+    monthOccurrences: OccurrenceItem[]
+  ): MonthSavingsGoalStatus {
+    if (!Number.isFinite(monthlyGoal) || monthlyGoal <= 0) {
+      return {
+        status: 'disabled',
+        effectiveGoal: 0,
+        ratio: 0,
+        includedCount: 0,
+        totalCount: 0,
+        startDateLabel: '',
+      }
+    }
+
+    if (!savingsStartDate || !/^\d{4}-\d{2}-\d{2}$/.test(savingsStartDate)) {
+      return {
+        status: 'active',
+        effectiveGoal: monthlyGoal,
+        ratio: 1,
+        includedCount: 0,
+        totalCount: 0,
+        startDateLabel: '',
+      }
+    }
+
+    const [sy, sm, sd] = savingsStartDate.split('-').map(Number)
+    const startMonthIdx = (sm || 1) - 1
+    const startLabel = `${sd} ${APP_CONFIG.monthsShortEs[startMonthIdx] ?? ''}`.trim()
+    const monthKey = year * 12 + monthIndex
+    const startKey = sy * 12 + startMonthIdx
+
+    if (monthKey < startKey) {
+      return {
+        status: 'not_started',
+        effectiveGoal: 0,
+        ratio: 0,
+        includedCount: 0,
+        totalCount: 0,
+        startDateLabel: startLabel,
+      }
+    }
+
+    if (monthKey > startKey) {
+      return {
+        status: 'active',
+        effectiveGoal: monthlyGoal,
+        ratio: 1,
+        includedCount: 0,
+        totalCount: 0,
+        startDateLabel: startLabel,
+      }
+    }
+
+    // Mismo mes que la fecha de inicio: prorratear por ocurrencias de ingreso en ese mes
+    const incomeOccs = monthOccurrences.filter((o) => o.entry.kind === 'income')
+    if (incomeOccs.length > 0) {
+      const includedCount = incomeOccs.filter((o) => o.dateStr >= savingsStartDate).length
+      const totalCount = incomeOccs.length
+      if (includedCount === 0) {
+        return {
+          status: 'not_started',
+          effectiveGoal: 0,
+          ratio: 0,
+          includedCount: 0,
+          totalCount,
+          startDateLabel: startLabel,
+        }
+      }
+      if (includedCount === totalCount) {
+        return {
+          status: 'active',
+          effectiveGoal: monthlyGoal,
+          ratio: 1,
+          includedCount,
+          totalCount,
+          startDateLabel: startLabel,
+        }
+      }
+      const ratio = includedCount / totalCount
+      return {
+        status: 'partial',
+        effectiveGoal: Math.round(monthlyGoal * ratio * 100) / 100,
+        ratio,
+        includedCount,
+        totalCount,
+        startDateLabel: startLabel,
+      }
+    }
+
+    // Fallback proporcional por días si no hay ingresos registrados en ese mes
+    const daysInMonth = new Date(year, monthIndex + 1, 0).getDate()
+    if (sd <= 1) {
+      return {
+        status: 'active',
+        effectiveGoal: monthlyGoal,
+        ratio: 1,
+        includedCount: 0,
+        totalCount: 0,
+        startDateLabel: startLabel,
+      }
+    }
+    const remainingDays = Math.max(0, daysInMonth - sd + 1)
+    const ratio = remainingDays / daysInMonth
+    return {
+      status: 'partial',
+      effectiveGoal: Math.round(monthlyGoal * ratio * 100) / 100,
+      ratio,
+      includedCount: 0,
+      totalCount: 0,
+      startDateLabel: startLabel,
     }
   }
 }

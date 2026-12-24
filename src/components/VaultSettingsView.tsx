@@ -482,7 +482,7 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
                 onUpdateSettings({ monthlySavingsGoal: Number.isFinite(raw) && raw > 0 ? raw : 0 })
               }}
               placeholder="Ej. 4000"
-              className="w-full px-3 py-2 rounded-xl text-[13.5px] font-semibold tabular-nums outline-none focus:ring-2 focus:ring-emerald-500/40"
+              className="w-full min-w-0 max-w-full px-3 py-2 rounded-xl text-[13.5px] font-semibold tabular-nums outline-none focus:ring-2 focus:ring-emerald-500/40"
               style={{
                 background: 'var(--bg-surface-elevated)',
                 border: '1px solid var(--border-subtle)',
@@ -490,6 +490,40 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
               }}
             />
           </div>
+        </div>
+
+        <div className="pt-1">
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <label className="text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+              ¿Desde cuándo inicia tu ahorro?
+            </label>
+            {settings.savingsStartDate && (
+              <button
+                type="button"
+                onClick={() => onUpdateSettings({ savingsStartDate: undefined })}
+                className="text-[10.5px] font-semibold cursor-pointer hover:underline"
+                style={{ color: 'var(--accent)' }}
+              >
+                Quitar fecha
+              </button>
+            )}
+          </div>
+          <input
+            type="date"
+            value={settings.savingsStartDate ?? ''}
+            onChange={(e) =>
+              onUpdateSettings({ savingsStartDate: e.target.value || undefined })
+            }
+            className="block w-full min-w-0 max-w-full h-[40px] appearance-none px-3 rounded-xl text-[13px] font-semibold outline-none focus:ring-2 focus:ring-emerald-500/40"
+            style={{
+              background: 'var(--bg-surface-elevated)',
+              border: '1px solid var(--border-subtle)',
+              color: 'var(--text-primary)',
+            }}
+          />
+          <p className="text-[10.5px] mt-1 leading-snug" style={{ color: 'var(--text-muted)' }}>
+            Si inicias a mitad o fin de mes (ej. el día 31), solo se contará esa quincena para tu meta de ese mes.
+          </p>
         </div>
       </div>
 

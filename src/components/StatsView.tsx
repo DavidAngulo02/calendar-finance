@@ -14,7 +14,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import type { CurrencyCode, LifestyleBudget, SubscriptionEntry } from '../types'
-import { recurrenceEngine, statsService } from '../core'
+import { recurrenceEngine, savingsPlannerService, statsService } from '../core'
 import { EntryIcon } from './EntryIcon'
 import { SmartSavingsCard } from './SmartSavingsCard'
 
@@ -23,8 +23,10 @@ interface StatsViewProps {
   currency: CurrencyCode
   monthlyBudget?: number
   monthlySavingsGoal?: number
+  savingsStartDate?: string
   lifestyleBudget?: LifestyleBudget
   onSaveLifestyleBudget?: (budget: LifestyleBudget) => void
+  onSaveSavingsStartDate?: (dateStr: string | undefined) => void
   onApplySavingsGoal?: (monthlyGoal: number) => void
   onEditEntry: (id: string) => void
   onAddIncome?: () => void
@@ -47,8 +49,10 @@ export const StatsView: React.FC<StatsViewProps> = ({
   currency,
   monthlyBudget = 0,
   monthlySavingsGoal = 0,
+  savingsStartDate,
   lifestyleBudget,
   onSaveLifestyleBudget,
+  onSaveSavingsStartDate,
   onApplySavingsGoal,
   onEditEntry,
   onAddIncome,
@@ -356,13 +360,34 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
       {/* Presupuesto y meta de ahorro mensual */}
       {(monthlyBudget > 0 || monthlySavingsGoal > 0) && (() => {
+        const now = new Date()
+        const currMonthOccs = recurrenceEngine.getMonthOccurrences(
+          entries,
+          now.getFullYear(),
+          now.getMonth()
+        )
+        const goalInfo = savingsPlannerService.computeMonthSavingsGoal(
+          monthlySavingsGoal,
+          savingsStartDate,
+          now.getFullYear(),
+          now.getMonth(),
+          currMonthOccs
+        )
+        const lifestyleTotal = lifestyleBudget
+          ? Math.max(0, lifestyleBudget.groceries) +
+            Math.max(0, lifestyleBudget.transport) +
+            Math.max(0, lifestyleBudget.social) +
+            Math.max(0, lifestyleBudget.treats)
+          : 0
+
         const budgetPct = monthlyBudget > 0 ? (stats.comparison.currOutflows / monthlyBudget) * 100 : 0
         const budgetBarColor =
           budgetPct > 100 ? '#F43F5E' : budgetPct >= 80 ? '#F59E0B' : 'var(--accent-solid)'
-        const savingsActual = stats.comparison.currNet
+        const effectiveGoal = goalInfo.effectiveGoal
+        const savingsActual = lifestyleTotal > 0 ? stats.comparison.currNet - lifestyleTotal : stats.comparison.currNet
         const savingsPct =
-          monthlySavingsGoal > 0 ? Math.max(0, (savingsActual / monthlySavingsGoal) * 100) : 0
-        const savingsReached = monthlySavingsGoal > 0 && savingsActual >= monthlySavingsGoal
+          effectiveGoal > 0 ? Math.max(0, (savingsActual / effectiveGoal) * 100) : 0
+        const savingsReached = effectiveGoal > 0 && savingsActual >= effectiveGoal
 
         return (
           <div className="rounded-[24px] p-4 calendar-card-surface space-y-3.5">
@@ -408,38 +433,54 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
             {monthlySavingsGoal > 0 && (
               <div className="space-y-1.5 pt-1 border-t first:border-t-0 first:pt-0" style={{ borderColor: 'var(--border-subtle)' }}>
-                <div className="flex items-center justify-between text-[12.5px]">
-                  <span className="font-medium inline-flex items-center gap-1" style={{ color: 'var(--text-secondary)' }}>
-                    {savingsReached && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />}
-                    Meta de ahorro
-                  </span>
-                  <span
-                    className={`font-bold tabular-nums ${
-                      savingsReached ? 'text-emerald-400' : savingsActual < 0 ? 'text-rose-400' : ''
-                    }`}
-                    style={!savingsReached && savingsActual >= 0 ? { color: 'var(--text-primary)' } : undefined}
-                  >
-                    {savingsActual > 0 ? '+' : ''}
-                    {formatMoney(savingsActual, currency)} / {formatMoney(monthlySavingsGoal, currency)}
-                  </span>
-                </div>
-                <div className="h-2.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-pill)' }}>
-                  <motion.div
-                    initial={{ width: 0 }}
-                    animate={{ width: `${Math.min(100, savingsPct)}%` }}
-                    transition={{ duration: 0.55, ease: 'easeOut', delay: 0.05 }}
-                    className="h-full rounded-full"
-                    style={{ background: savingsReached ? '#10B981' : 'var(--accent-solid)' }}
-                  />
-                </div>
-                <div className="flex items-center justify-between text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                  <span>{Math.round(savingsPct)}% de la meta</span>
-                  <span>
-                    {savingsReached
-                      ? '¡Meta alcanzada!'
-                      : `Faltan ${formatMoney(monthlySavingsGoal - savingsActual, currency)}`}
-                  </span>
-                </div>
+                {goalInfo.status === 'not_started' ? (
+                  <div className="text-[12px] py-1" style={{ color: 'var(--text-secondary)' }}>
+                    Tu ahorro inicia el{' '}
+                    <strong style={{ color: 'var(--text-primary)' }}>{goalInfo.startDateLabel}</strong>.
+                    Meta mensual configurada: <strong className="tabular-nums">{formatMoney(monthlySavingsGoal, currency)}</strong>.
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                      <span className="font-medium inline-flex items-center gap-1 min-w-0" style={{ color: 'var(--text-secondary)' }}>
+                        {savingsReached && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
+                        <span className="truncate">
+                          {goalInfo.status === 'partial' && goalInfo.totalCount > 0
+                            ? `Meta (${goalInfo.includedCount}/${goalInfo.totalCount} quinc. · ${goalInfo.startDateLabel})`
+                            : goalInfo.status === 'partial'
+                              ? `Meta (desde ${goalInfo.startDateLabel})`
+                              : 'Meta de ahorro'}
+                        </span>
+                      </span>
+                      <span
+                        className={`font-bold tabular-nums shrink-0 ${
+                          savingsReached ? 'text-emerald-400' : savingsActual < 0 ? 'text-rose-400' : ''
+                        }`}
+                        style={!savingsReached && savingsActual >= 0 ? { color: 'var(--text-primary)' } : undefined}
+                      >
+                        {savingsActual > 0 ? '+' : ''}
+                        {formatMoney(savingsActual, currency)} / {formatMoney(effectiveGoal, currency)}
+                      </span>
+                    </div>
+                    <div className="h-2.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-pill)' }}>
+                      <motion.div
+                        initial={{ width: 0 }}
+                        animate={{ width: `${Math.min(100, savingsPct)}%` }}
+                        transition={{ duration: 0.55, ease: 'easeOut', delay: 0.05 }}
+                        className="h-full rounded-full"
+                        style={{ background: savingsReached ? '#10B981' : 'var(--accent-solid)' }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                      <span>{Math.round(savingsPct)}% de la meta{lifestyleTotal > 0 ? ' (tras estilo de vida)' : ''}</span>
+                      <span>
+                        {savingsReached
+                          ? '¡Meta alcanzada!'
+                          : `Faltan ${formatMoney(effectiveGoal - savingsActual, currency)}`}
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -454,6 +495,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
         currency={currency}
         savedBudget={lifestyleBudget}
         currentSavingsGoal={monthlySavingsGoal}
+        savingsStartDate={savingsStartDate}
+        onSaveSavingsStartDate={onSaveSavingsStartDate}
         onSaveBudget={onSaveLifestyleBudget}
         onApplySavingsGoal={onApplySavingsGoal}
       />
