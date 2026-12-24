@@ -80,9 +80,36 @@ export class SubscriptionModel implements SubscriptionEntry {
     const nextHistory = { ...this.paymentHistory }
     if (alreadyPaid) {
       delete nextHistory[dateStr]
-    } else {
+    } else if (!(dateStr in nextHistory)) {
       nextHistory[dateStr] = this.amount
     }
+    return new SubscriptionModel({
+      ...this.toJSON(),
+      paidDates: nextPaid,
+      paymentHistory: nextHistory,
+      updatedAt: new Date().toISOString(),
+    })
+  }
+
+  public setOccurrenceAmount(
+    dateStr: string,
+    amount: number | null,
+    markPaid?: boolean
+  ): SubscriptionModel {
+    const nextHistory = { ...this.paymentHistory }
+    if (amount === null) {
+      delete nextHistory[dateStr]
+    } else {
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new Error('El monto real debe ser un número mayor a 0.')
+      }
+      nextHistory[dateStr] = Math.round(amount * 100) / 100
+    }
+    const nextPaid =
+      markPaid === true && !this.paidDates.includes(dateStr)
+        ? [...this.paidDates, dateStr]
+        : [...this.paidDates]
+
     return new SubscriptionModel({
       ...this.toJSON(),
       paidDates: nextPaid,

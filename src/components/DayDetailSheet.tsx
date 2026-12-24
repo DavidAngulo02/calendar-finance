@@ -1,6 +1,6 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { AnimatePresence, motion, useDragControls } from 'framer-motion'
-import { Check, CheckCheck, Pencil, Plus, X } from 'lucide-react'
+import { Check, CheckCheck, Pencil, Plus, RotateCcw, X } from 'lucide-react'
 import type { CurrencyCode, OccurrenceItem } from '../types'
 import { CYCLE_LABELS, MONTHS_ES, formatMoney, getOccurrenceAmount, parseDateStr } from '../lib/dates'
 import { EntryIcon } from './EntryIcon'
@@ -11,6 +11,7 @@ interface DayDetailSheetProps {
   currency: CurrencyCode
   onClose: () => void
   onTogglePaid: (entryId: string, dateStr: string) => void
+  onSetOccurrenceAmount?: (entryId: string, dateStr: string, amount: number | null, markPaid?: boolean) => void
   onMarkAllPaid?: (dateStr: string, unpaidItems: OccurrenceItem[]) => void
   onEditEntry: (entryId: string) => void
   onAddForDate: (dateStr: string) => void
@@ -22,11 +23,21 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
   currency,
   onClose,
   onTogglePaid,
+  onSetOccurrenceAmount,
   onMarkAllPaid,
   onEditEntry,
   onAddForDate,
 }) => {
   const dragControls = useDragControls()
+  const [editingAmountKey, setEditingAmountKey] = useState<string | null>(null)
+  const [amountDraft, setAmountDraft] = useState('')
+  const [markPaidOnSave, setMarkPaidOnSave] = useState(true)
+
+  useEffect(() => {
+    setEditingAmountKey(null)
+    setAmountDraft('')
+  }, [dateStr])
+
   const dateObj = dateStr ? parseDateStr(dateStr) : null
   const dayIncome = occurrences
     .filter((o) => o.entry.kind === 'income')
@@ -44,6 +55,28 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
         : dayIncome > 0
           ? `${occurrences.length} ${occurrences.length === 1 ? 'ingreso' : 'ingresos'} · +${formatMoney(dayIncome, currency)}`
           : `${occurrences.length} ${occurrences.length === 1 ? 'pago' : 'pagos'} · Total ${formatMoney(dayOutflows, currency)}`
+
+  const openAmountEditor = (occ: OccurrenceItem) => {
+    const key = `${occ.entry.id}-${occ.dateStr}`
+    const currentAmount = getOccurrenceAmount(occ)
+    setEditingAmountKey(key)
+    setAmountDraft(String(Math.round(currentAmount * 100) / 100))
+    setMarkPaidOnSave(occ.isPaid)
+  }
+
+  const handleSaveAmount = (occ: OccurrenceItem) => {
+    if (!onSetOccurrenceAmount) return
+    const parsed = Number.parseFloat(amountDraft.replace(/,/g, '.'))
+    if (!Number.isFinite(parsed) || parsed <= 0) return
+    onSetOccurrenceAmount(occ.entry.id, occ.dateStr, parsed, markPaidOnSave ? true : undefined)
+    setEditingAmountKey(null)
+  }
+
+  const handleResetAmount = (occ: OccurrenceItem) => {
+    if (!onSetOccurrenceAmount) return
+    onSetOccurrenceAmount(occ.entry.id, occ.dateStr, null)
+    setEditingAmountKey(null)
+  }
 
   return (
     <AnimatePresence>
@@ -119,71 +152,188 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
             )}
 
             {occurrences.length > 0 && (
-              <div className="space-y-2 max-h-[42vh] overflow-y-auto mb-4 pr-0.5">
+              <div className="space-y-2 max-h-[48vh] overflow-y-auto mb-4 pr-0.5">
                 {occurrences.map((occ) => {
+                  const rowKey = `${occ.entry.id}-${occ.dateStr}`
                   const isIncome = occ.entry.kind === 'income'
+                  const effectiveAmount = getOccurrenceAmount(occ)
+                  const hasCustomAmount =
+                    Math.abs(effectiveAmount - occ.entry.amount) >= 0.005
+                  const isBiweeklyDay31 = occ.entry.cycle === 'biweekly' && occ.dayOfMonth === 31
+                  const extraDayEstimate =
+                    Math.round(((occ.entry.amount * 16) / 15) * 100) / 100
+                  const isEditingThis = editingAmountKey === rowKey
+
                   return (
                     <div
-                      key={`${occ.entry.id}-${occ.dateStr}`}
-                      className="flex items-center gap-3 rounded-2xl p-3"
+                      key={rowKey}
+                      className="rounded-2xl p-3 space-y-2.5"
                       style={{
                         background: 'var(--bg-surface-elevated)',
-                        border: '1px solid var(--border-subtle)',
+                        border: isEditingThis
+                          ? '1px solid var(--accent)'
+                          : '1px solid var(--border-subtle)',
                       }}
                     >
-                      <EntryIcon
-                        iconType={occ.entry.iconType}
-                        iconKey={occ.entry.iconKey}
-                        color={occ.entry.color}
-                        size="md"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div
-                          className={`text-[15px] font-semibold truncate ${occ.isPaid ? 'line-through opacity-60' : ''}`}
-                          style={{ color: 'var(--text-primary)' }}
+                      <div className="flex items-center gap-3">
+                        <EntryIcon
+                          iconType={occ.entry.iconType}
+                          iconKey={occ.entry.iconKey}
+                          color={occ.entry.color}
+                          size="md"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div
+                            className={`text-[15px] font-semibold truncate ${occ.isPaid ? 'line-through opacity-60' : ''}`}
+                            style={{ color: 'var(--text-primary)' }}
+                          >
+                            {occ.entry.title}
+                          </div>
+                          <div className="text-[12px] truncate" style={{ color: 'var(--text-secondary)' }}>
+                            {isIncome ? 'Ingreso · ' : ''}
+                            {CYCLE_LABELS[occ.entry.cycle]} · {occ.entry.category}
+                          </div>
+                          {hasCustomAmount && (
+                            <div className="text-[10.5px] font-semibold mt-0.5 tabular-nums" style={{ color: 'var(--accent)' }}>
+                              Ajustado · Base {formatMoney(occ.entry.amount, occ.entry.currency)}
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => (isEditingThis ? setEditingAmountKey(null) : openAmountEditor(occ))}
+                          disabled={!onSetOccurrenceAmount}
+                          title="Ajustar monto real solo de este día"
+                          aria-label={`Ajustar monto real de ${occ.entry.title}`}
+                          className="text-right shrink-0 mr-1 rounded-xl px-2 py-1 -mx-1 cursor-pointer transition-colors hover:bg-black/5 dark:hover:bg-white/10 disabled:cursor-default disabled:hover:bg-transparent"
                         >
-                          {occ.entry.title}
-                        </div>
-                        <div className="text-[12px] truncate" style={{ color: 'var(--text-secondary)' }}>
-                          {isIncome ? 'Ingreso · ' : ''}
-                          {CYCLE_LABELS[occ.entry.cycle]} · {occ.entry.category}
-                        </div>
-                      </div>
-                      <div className="text-right shrink-0 mr-1">
-                        <div
-                          className={`text-[14.5px] font-bold tabular-nums ${isIncome ? 'text-emerald-400' : ''}`}
-                          style={isIncome ? undefined : { color: 'var(--text-primary)' }}
+                          <div
+                            className={`text-[14.5px] font-bold tabular-nums ${isIncome ? 'text-emerald-400' : ''}`}
+                            style={isIncome ? undefined : { color: 'var(--text-primary)' }}
+                          >
+                            {isIncome ? '+' : ''}
+                            {formatMoney(effectiveAmount, occ.entry.currency)}
+                          </div>
+                          {onSetOccurrenceAmount && (
+                            <div className="text-[10px] font-medium leading-tight" style={{ color: 'var(--text-muted)' }}>
+                              {isEditingThis ? 'Cerrar' : isBiweeklyDay31 && !hasCustomAmount ? '+1 día?' : 'Ajustar'}
+                            </div>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onTogglePaid(occ.entry.id, occ.dateStr)}
+                          title={occ.isPaid ? 'Marcar pendiente' : isIncome ? 'Marcar recibido' : 'Marcar pagado'}
+                          aria-label={occ.isPaid ? 'Marcar pendiente' : isIncome ? 'Marcar recibido' : 'Marcar pagado'}
+                          className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                            occ.isPaid
+                              ? 'bg-emerald-500 text-zinc-950'
+                              : 'border border-[var(--border-strong)] hover:border-emerald-400'
+                          }`}
                         >
-                          {isIncome ? '+' : ''}
-                          {formatMoney(getOccurrenceAmount(occ), occ.entry.currency)}
-                        </div>
+                          <Check className={`w-4 h-4 ${occ.isPaid ? '' : 'opacity-40'}`} strokeWidth={3} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose()
+                            onEditEntry(occ.entry.id)
+                          }}
+                          title="Editar regla recurrente"
+                          aria-label="Editar regla recurrente"
+                          className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onTogglePaid(occ.entry.id, occ.dateStr)}
-                        title={occ.isPaid ? 'Marcar pendiente' : isIncome ? 'Marcar recibido' : 'Marcar pagado'}
-                        aria-label={occ.isPaid ? 'Marcar pendiente' : isIncome ? 'Marcar recibido' : 'Marcar pagado'}
-                        className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
-                          occ.isPaid
-                            ? 'bg-emerald-500 text-zinc-950'
-                            : 'border border-[var(--border-strong)] hover:border-emerald-400'
-                        }`}
-                      >
-                        <Check className={`w-4 h-4 ${occ.isPaid ? '' : 'opacity-40'}`} strokeWidth={3} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose()
-                          onEditEntry(occ.entry.id)
-                        }}
-                        title="Editar"
-                        aria-label="Editar"
-                        className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
-                        style={{ color: 'var(--text-secondary)' }}
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
+
+                      {isEditingThis && onSetOccurrenceAmount && (
+                        <div
+                          className="pt-2.5 border-t space-y-2.5"
+                          style={{ borderColor: 'var(--border-subtle)' }}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11.5px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                              Monto real del {dateObj.getDate()} de {MONTHS_ES[dateObj.getMonth()].toLowerCase()}
+                            </span>
+                            {isBiweeklyDay31 && (
+                              <button
+                                type="button"
+                                onClick={() => setAmountDraft(String(extraDayEstimate))}
+                                className="px-2 py-0.5 rounded-full text-[10.5px] font-bold tabular-nums cursor-pointer active:scale-95 transition-transform"
+                                style={{
+                                  background: 'var(--accent-soft)',
+                                  color: 'var(--accent)',
+                                }}
+                              >
+                                +1 día ≈ {formatMoney(extraDayEstimate, occ.entry.currency)}
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              step="0.01"
+                              min="0.01"
+                              value={amountDraft}
+                              onChange={(e) => setAmountDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleSaveAmount(occ)
+                                if (e.key === 'Escape') setEditingAmountKey(null)
+                              }}
+                              placeholder={String(occ.entry.amount)}
+                              autoFocus
+                              className="flex-1 min-w-0 rounded-xl px-3 py-2 text-[14px] font-bold tabular-nums outline-none"
+                              style={{
+                                background: 'var(--bg-surface)',
+                                color: 'var(--text-primary)',
+                                border: '1px solid var(--border-strong)',
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleSaveAmount(occ)}
+                              className="px-3.5 py-2 rounded-xl text-[12.5px] font-bold text-zinc-950 cursor-pointer active:scale-95 transition-transform shrink-0"
+                              style={{ background: 'var(--accent-solid)' }}
+                            >
+                              Guardar
+                            </button>
+                            {hasCustomAmount && (
+                              <button
+                                type="button"
+                                onClick={() => handleResetAmount(occ)}
+                                title="Restaurar monto base"
+                                aria-label="Restaurar monto base"
+                                className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                                style={{
+                                  background: 'var(--bg-pill)',
+                                  color: 'var(--text-secondary)',
+                                }}
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                            <span>Solo cambia este día; tus demás fechas mantienen {formatMoney(occ.entry.amount, occ.entry.currency)}.</span>
+                            {!occ.isPaid && (
+                              <label className="inline-flex items-center gap-1.5 shrink-0 cursor-pointer select-none font-medium" style={{ color: 'var(--text-secondary)' }}>
+                                <input
+                                  type="checkbox"
+                                  checked={markPaidOnSave}
+                                  onChange={(e) => setMarkPaidOnSave(e.target.checked)}
+                                  className="accent-emerald-500 rounded"
+                                />
+                                {isIncome ? 'Recibido' : 'Pagado'}
+                              </label>
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )
                 })}
@@ -196,10 +346,11 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
                 onClose()
                 onAddForDate(dateStr)
               }}
-              className="w-full py-3.5 rounded-2xl font-semibold text-[14.5px] flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform bg-emerald-500 text-zinc-950"
+              className="w-full py-3.5 rounded-2xl font-semibold text-[14.5px] flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform text-zinc-950"
+              style={{ background: 'var(--accent-solid)' }}
             >
               <Plus className="w-4.5 h-4.5" strokeWidth={2.5} />
-              Agregar pago para el {dateObj.getDate()} de {MONTHS_ES[dateObj.getMonth()].toLowerCase()}
+              Agregar movimiento para el {dateObj.getDate()} de {MONTHS_ES[dateObj.getMonth()].toLowerCase()}
             </button>
           </motion.div>
         </>

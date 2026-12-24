@@ -42,7 +42,11 @@ export const UpcomingList: React.FC<UpcomingListProps> = ({
     const base = hidePaid ? occurrences.filter((o) => !o.isPaid) : occurrences
     const copy = [...base]
     if (sortMode === 'amount') {
-      copy.sort((a, b) => Number(a.isPaid) - Number(b.isPaid) || b.entry.amount - a.entry.amount)
+      copy.sort(
+        (a, b) =>
+          Number(a.isPaid) - Number(b.isPaid) ||
+          getOccurrenceAmount(b) - getOccurrenceAmount(a)
+      )
     } else if (sortMode === 'name') {
       copy.sort(
         (a, b) =>
@@ -53,7 +57,7 @@ export const UpcomingList: React.FC<UpcomingListProps> = ({
         (a, b) =>
           Number(a.isPaid) - Number(b.isPaid) ||
           a.date.getTime() - b.date.getTime() ||
-          b.entry.amount - a.entry.amount
+          getOccurrenceAmount(b) - getOccurrenceAmount(a)
       )
     }
     return copy
@@ -259,6 +263,11 @@ export const UpcomingList: React.FC<UpcomingListProps> = ({
                             {isIncome ? '+' : ''}
                             {formatMoney(getOccurrenceAmount(occ), occ.entry.currency)}
                           </div>
+                          {Math.abs(getOccurrenceAmount(occ) - occ.entry.amount) >= 0.005 && (
+                            <div className="text-[10px] font-semibold leading-tight" style={{ color: 'var(--accent)' }}>
+                              Ajustado
+                            </div>
+                          )}
                         </div>
                       </button>
 

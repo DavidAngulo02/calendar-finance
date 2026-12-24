@@ -155,11 +155,9 @@ export class RecurrenceEngine {
   }
 
   public getOccurrenceAmount(occ: OccurrenceItem): number {
-    if (occ.isPaid) {
-      const hist = occ.entry.paymentHistory?.[occ.dateStr]
-      if (typeof hist === 'number' && Number.isFinite(hist) && hist > 0) {
-        return hist
-      }
+    const hist = occ.entry.paymentHistory?.[occ.dateStr]
+    if (typeof hist === 'number' && Number.isFinite(hist) && hist > 0) {
+      return hist
     }
     return occ.entry.amount
   }

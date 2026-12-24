@@ -30,6 +30,7 @@ export function App() {
     saveEntry,
     deleteEntry,
     togglePaid,
+    setOccurrenceAmount,
     toggleActive,
     updateSettings,
     changePassphrase,
@@ -97,11 +98,27 @@ export function App() {
           ? `Pendiente: ${target.title}`
           : `${isIncome ? 'Recibido' : 'Pagado'}: ${target.title}`,
         () => {
-          togglePaid(entryId, dateStr).catch(() => {})
+          saveEntry(target).catch(() => {})
         }
       )
     },
-    [entries, togglePaid, showToast]
+    [entries, togglePaid, saveEntry, showToast]
+  )
+
+  const handleSetOccurrenceAmount = useCallback(
+    async (entryId: string, dateStr: string, amount: number | null, markPaid?: boolean) => {
+      const target = entries.find((e) => e.id === entryId)
+      if (!target) return
+      await setOccurrenceAmount(entryId, dateStr, amount, markPaid)
+      const message =
+        amount === null
+          ? `Monto restaurado: ${target.title}`
+          : `Monto real guardado: ${recurrenceEngine.formatMoney(amount, target.currency)}`
+      showToast(message, () => {
+        saveEntry(target).catch(() => {})
+      })
+    },
+    [entries, setOccurrenceAmount, saveEntry, showToast]
   )
 
   const handleMarkAllPaid = useCallback(
@@ -725,6 +742,7 @@ export function App() {
         currency={settings.currency}
         onClose={() => setSelectedDateStr(null)}
         onTogglePaid={handleTogglePaid}
+        onSetOccurrenceAmount={handleSetOccurrenceAmount}
         onMarkAllPaid={handleMarkAllPaid}
         onEditEntry={openEditModal}
         onAddForDate={openAddModal}

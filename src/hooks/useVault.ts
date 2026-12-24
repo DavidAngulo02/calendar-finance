@@ -231,6 +231,18 @@ export function useVault() {
     [entries, saveEntry]
   )
 
+  const setOccurrenceAmount = useCallback(
+    async (entryId: string, dateStr: string, amount: number | null, markPaid?: boolean) => {
+      const target = entries.find((e) => e.id === entryId)
+      if (!target) return
+      const updated = new SubscriptionModel(target)
+        .setOccurrenceAmount(dateStr, amount, markPaid)
+        .toJSON()
+      await saveEntry(updated)
+    },
+    [entries, saveEntry]
+  )
+
   const toggleActive = useCallback(
     async (entryId: string) => {
       const target = entries.find((e) => e.id === entryId)
@@ -380,6 +392,7 @@ export function useVault() {
     saveEntry,
     deleteEntry,
     togglePaid,
+    setOccurrenceAmount,
     toggleActive,
     updateSettings,
     changePassphrase,
