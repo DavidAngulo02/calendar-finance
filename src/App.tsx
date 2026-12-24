@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { BarChart3, CalendarDays, ListChecks, ListFilter, Lock, Plus, Search, ShieldCheck } from 'lucide-react'
-import type { AppTab, OccurrenceItem, SortMode, SubscriptionEntry } from './types'
+import type { AppTab, EntryKind, OccurrenceItem, SortMode, SubscriptionEntry } from './types'
 import { APP_CONFIG, SubscriptionModel, recurrenceEngine } from './core'
 import { useVault } from './hooks/useVault'
 import { AuthGate } from './components/AuthGate'
@@ -88,9 +88,12 @@ export function App() {
       const target = entries.find((e) => e.id === entryId)
       if (!target) return
       const wasPaid = target.paidDates.includes(dateStr)
+      const isIncome = target.kind === 'income'
       await togglePaid(entryId, dateStr)
       showToast(
-        wasPaid ? `Pendiente: ${target.title}` : `Pagado: ${target.title}`,
+        wasPaid
+          ? `Pendiente: ${target.title}`
+          : `${isIncome ? 'Recibido' : 'Pagado'}: ${target.title}`,
         () => {
           togglePaid(entryId, dateStr).catch(() => {})
         }
@@ -167,6 +170,7 @@ export function App() {
   const [entryModalOpen, setEntryModalOpen] = useState(false)
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null)
   const [newEntryDefaultDate, setNewEntryDefaultDate] = useState<string | null>(null)
+  const [newEntryDefaultKind, setNewEntryDefaultKind] = useState<EntryKind>('subscription')
 
   const isCurrentMonth = viewYear === now.getFullYear() && viewMonth === now.getMonth()
 
@@ -204,15 +208,31 @@ export function App() {
     [entries, viewYear, viewMonth]
   )
 
+  const monthIncomeTotal = useMemo(
+    () =>
+      monthOccurrences
+        .filter((o) => o.entry.kind === 'income')
+        .reduce((s, o) => s + o.entry.amount, 0),
+    [monthOccurrences]
+  )
+
   const monthTotal = useMemo(
-    () => monthOccurrences.reduce((s, o) => s + o.entry.amount, 0),
+    () =>
+      monthOccurrences
+        .filter((o) => o.entry.kind !== 'income')
+        .reduce((s, o) => s + o.entry.amount, 0),
     [monthOccurrences]
   )
 
   const monthRemaining = useMemo(
-    () => monthOccurrences.filter((o) => !o.isPaid).reduce((s, o) => s + o.entry.amount, 0),
+    () =>
+      monthOccurrences
+        .filter((o) => o.entry.kind !== 'income' && !o.isPaid)
+        .reduce((s, o) => s + o.entry.amount, 0),
     [monthOccurrences]
   )
+
+  const monthBalance = monthIncomeTotal - monthTotal
 
   const selectedDayOccurrences = useMemo(
     () => (selectedDateStr ? monthOccurrences.filter((o) => o.dateStr === selectedDateStr) : []),
@@ -224,9 +244,10 @@ export function App() {
     [editingEntryId, entries]
   )
 
-  const openAddModal = (dateStr?: string) => {
+  const openAddModal = (dateStr?: string, kind: EntryKind = 'subscription') => {
     setEditingEntryId(null)
     setNewEntryDefaultDate(dateStr ?? null)
+    setNewEntryDefaultKind(kind)
     setEntryModalOpen(true)
   }
 
@@ -307,12 +328,17 @@ export function App() {
     )
   }
 
-  const heroAmount = isCurrentMonth ? monthRemaining : monthTotal
-  const heroSubtitle = isCurrentMonth
-    ? monthTotal === 0
-      ? 'Sin pagos este mes'
-      : `Pendiente este mes · Total ${recurrenceEngine.formatMoney(monthTotal, settings.currency)}`
-    : `Programado en ${APP_CONFIG.monthsEs[viewMonth]}`
+  const hasMonthIncome = monthIncomeTotal > 0
+  const heroAmount = hasMonthIncome ? monthBalance : isCurrentMonth ? monthRemaining : monthTotal
+  const heroSubtitle = hasMonthIncome
+    ? isCurrentMonth && monthRemaining > 0
+      ? `Balance del mes · Pendiente ${recurrenceEngine.formatMoney(monthRemaining, settings.currency)}`
+      : `Balance ${isCurrentMonth ? 'del mes' : `de ${APP_CONFIG.monthsEs[viewMonth]}`}`
+    : isCurrentMonth
+      ? monthTotal === 0
+        ? 'Sin movimientos este mes'
+        : `Pendiente este mes · Total ${recurrenceEngine.formatMoney(monthTotal, settings.currency)}`
+      : `Programado en ${APP_CONFIG.monthsEs[viewMonth]}`
 
   return (
     <div className="min-h-dvh app-backdrop">
@@ -324,13 +350,13 @@ export function App() {
               onClick={() => {
                 setHidePaid((v) => {
                   const next = !v
-                  showToast(next ? 'Mostrando solo pendientes' : 'Mostrando todos los pagos')
+                  showToast(next ? 'Mostrando solo pendientes' : 'Mostrando todos los movimientos')
                   return next
                 })
               }}
               aria-pressed={hidePaid}
-              aria-label={hidePaid ? 'Mostrar todos los pagos' : 'Ocultar pagos ya realizados'}
-              title={hidePaid ? 'Mostrando solo pendientes (toca para ver todos)' : 'Ocultar pagados'}
+              aria-label={hidePaid ? 'Mostrar todos los movimientos' : 'Ocultar completados'}
+              title={hidePaid ? 'Mostrando solo pendientes (toca para ver todos)' : 'Ocultar completados'}
               className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
                 hidePaid
                   ? 'bg-emerald-500 text-zinc-950 shadow-sm shadow-emerald-500/25'
@@ -353,8 +379,8 @@ export function App() {
             <button
               type="button"
               onClick={() => setTab('list')}
-              aria-label="Buscar pagos"
-              title="Buscar pagos"
+              aria-label="Buscar movimientos"
+              title="Buscar movimientos"
               className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-colors hover:bg-black/5 dark:hover:bg-white/10"
               style={{ background: 'var(--bg-pill)', color: 'var(--text-secondary)' }}
             >
@@ -365,9 +391,9 @@ export function App() {
           <div className="flex flex-col items-center">
             <h1 className="text-[16.5px] font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
               {tab === 'calendar'
-                ? 'Suscripciones'
+                ? 'Balance'
                 : tab === 'list'
-                  ? 'Pagos y gastos'
+                  ? 'Movimientos'
                   : tab === 'stats'
                     ? 'Estadísticas'
                     : 'Bóveda E2EE'}
@@ -403,16 +429,37 @@ export function App() {
         <main className="flex-1">
           {tab === 'calendar' && (
             <motion.div key="tab-calendar" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-              <div className="text-center pt-1 pb-7">
+              <div className="text-center pt-1 pb-6">
                 <div
-                  className="text-[44px] sm:text-[48px] font-bold leading-none tracking-[-0.03em]"
-                  style={{ color: 'var(--text-primary)' }}
+                  className={`text-[42px] sm:text-[46px] font-bold leading-none tracking-[-0.03em] ${
+                    hasMonthIncome
+                      ? monthBalance >= 0
+                        ? 'text-emerald-400'
+                        : 'text-rose-400'
+                      : ''
+                  }`}
+                  style={hasMonthIncome ? undefined : { color: 'var(--text-primary)' }}
                 >
+                  {hasMonthIncome && monthBalance > 0 ? '+' : ''}
                   <AnimatedCounter value={heroAmount} currency={settings.currency} />
                 </div>
-                <p className="text-[13.5px] font-medium mt-2 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                <p className="text-[13px] font-medium mt-2 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
                   {heroSubtitle}
                 </p>
+                {hasMonthIncome && (
+                  <div className="mt-2.5 flex items-center justify-center gap-2 text-[12px] font-semibold tabular-nums">
+                    <span
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-500/12 text-emerald-400"
+                    >
+                      ↑ +{recurrenceEngine.formatMoney(monthIncomeTotal, settings.currency)}
+                    </span>
+                    <span
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/12 text-rose-400"
+                    >
+                      ↓ {recurrenceEngine.formatMoney(monthTotal, settings.currency)}
+                    </span>
+                  </div>
+                )}
               </div>
 
               <SpiralCalendar
@@ -455,7 +502,12 @@ export function App() {
           )}
 
           {tab === 'stats' && (
-            <StatsView entries={entries} currency={settings.currency} onEditEntry={openEditModal} />
+            <StatsView
+              entries={entries}
+              currency={settings.currency}
+              onEditEntry={openEditModal}
+              onAddIncome={() => openAddModal(undefined, 'income')}
+            />
           )}
 
           {tab === 'vault' && (
@@ -494,13 +546,13 @@ export function App() {
           <NavButton
             active={tab === 'list'}
             icon={<ListChecks className="w-5 h-5" />}
-            label="Pagos"
+            label="Movs"
             onClick={() => setTab('list')}
           />
           <motion.button
             whileTap={{ scale: 0.9 }}
             onClick={() => openAddModal()}
-            aria-label="Agregar suscripción o gasto"
+            aria-label="Agregar ingreso, suscripción o gasto"
             className="w-12 h-12 rounded-[18px] bg-gradient-to-br from-emerald-400 to-emerald-600 text-zinc-950 flex items-center justify-center shadow-lg shadow-emerald-500/30 cursor-pointer -mt-4 border-[3px] border-[var(--bg-app)]"
           >
             <Plus className="w-6 h-6" strokeWidth={2.8} />
@@ -535,6 +587,7 @@ export function App() {
         open={entryModalOpen}
         initialEntry={editingEntry}
         defaultDateStr={newEntryDefaultDate}
+        defaultKind={newEntryDefaultKind}
         defaultCurrency={settings.currency}
         defaultReminderDays={settings.defaultReminderDays}
         onClose={() => setEntryModalOpen(false)}

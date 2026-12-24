@@ -19,7 +19,7 @@ interface AllEntriesViewProps {
   onAddNew: () => void
 }
 
-type FilterTab = 'all' | 'subscription' | 'expense' | 'paused'
+type FilterTab = 'all' | 'income' | 'subscription' | 'expense' | 'paused'
 
 export const AllEntriesView: React.FC<AllEntriesViewProps> = ({
   entries,
@@ -32,12 +32,15 @@ export const AllEntriesView: React.FC<AllEntriesViewProps> = ({
   const [query, setQuery] = useState('')
 
   const counts = useMemo<Record<FilterTab, number>>(() => {
+    let income = 0
     let subscription = 0
     let expense = 0
     let paused = 0
     for (const e of entries) {
       if (!e.active) {
         paused++
+      } else if (e.kind === 'income') {
+        income++
       } else if (e.kind === 'subscription') {
         subscription++
       } else {
@@ -46,6 +49,7 @@ export const AllEntriesView: React.FC<AllEntriesViewProps> = ({
     }
     return {
       all: entries.length,
+      income,
       subscription,
       expense,
       paused,
@@ -57,6 +61,7 @@ export const AllEntriesView: React.FC<AllEntriesViewProps> = ({
     return entries
       .filter((e) => {
         if (filter === 'paused') return !e.active
+        if (filter === 'income') return e.active && e.kind === 'income'
         if (filter === 'subscription') return e.active && e.kind === 'subscription'
         if (filter === 'expense') return e.active && e.kind === 'expense'
         return true
@@ -84,7 +89,7 @@ export const AllEntriesView: React.FC<AllEntriesViewProps> = ({
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar suscripción, gasto o categoría..."
+          placeholder="Buscar ingreso, suscripción o gasto..."
           className="w-full pl-10 pr-10 py-3 rounded-2xl text-[14px] outline-none focus:ring-2 focus:ring-emerald-500/40"
           style={{
             background: 'var(--bg-surface)',
@@ -110,6 +115,7 @@ export const AllEntriesView: React.FC<AllEntriesViewProps> = ({
         {(
           [
             ['all', 'Todas'],
+            ['income', 'Ingresos'],
             ['subscription', 'Suscripciones'],
             ['expense', 'Gastos'],
             ['paused', 'Pausadas'],
@@ -163,6 +169,7 @@ export const AllEntriesView: React.FC<AllEntriesViewProps> = ({
           <AnimatePresence initial={false}>
             {filtered.map((entry) => {
               const next = getNextOccurrence(entry)
+              const isIncome = entry.kind === 'income'
               return (
                 <motion.div
                   key={entry.id}
@@ -221,7 +228,11 @@ export const AllEntriesView: React.FC<AllEntriesViewProps> = ({
                           </div>
                         </div>
                         <div className="text-right shrink-0">
-                          <div className="text-[15px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>
+                          <div
+                            className={`text-[15px] font-bold tabular-nums ${isIncome ? 'text-emerald-400' : ''}`}
+                            style={isIncome ? undefined : { color: 'var(--text-primary)' }}
+                          >
+                            {isIncome ? '+' : ''}
                             {formatMoney(entry.amount, entry.currency)}
                           </div>
                           <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>

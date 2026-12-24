@@ -34,7 +34,13 @@ export class IcsExportService {
         )}`
         const desc = [
           `Categoría: ${occ.entry.category}`,
-          `Tipo: ${occ.entry.kind === 'subscription' ? 'Suscripción' : 'Gasto'}`,
+          `Tipo: ${
+            occ.entry.kind === 'subscription'
+              ? 'Suscripción'
+              : occ.entry.kind === 'income'
+                ? 'Ingreso'
+                : 'Gasto'
+          }`,
           occ.entry.paymentMethod ? `Método: ${occ.entry.paymentMethod}` : '',
           occ.entry.notes ? `Notas: ${occ.entry.notes}` : '',
           'Exportado localmente desde Calendar Finance (Zero-Knowledge E2EE).',
@@ -59,7 +65,11 @@ export class IcsExportService {
           lines.push(
             'BEGIN:VALARM',
             'ACTION:DISPLAY',
-            `DESCRIPTION:${this.escape(`Recordatorio de pago: ${summary}`)}`,
+            `DESCRIPTION:${this.escape(
+              occ.entry.kind === 'income'
+                ? `Recordatorio de ingreso: ${summary}`
+                : `Recordatorio de pago: ${summary}`
+            )}`,
             triggerDays === 0 ? 'TRIGGER:-PT0M' : `TRIGGER:-P${triggerDays}DT9H0M0S`,
             'END:VALARM'
           )

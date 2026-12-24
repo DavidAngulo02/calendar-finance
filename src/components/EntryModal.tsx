@@ -12,6 +12,8 @@ import {
   BRAND_CATALOG,
   CATEGORIES,
   EMOJI_PRESETS,
+  INCOME_CATEGORIES,
+  INCOME_EMOJI_PRESETS,
   QUICK_EMOJIS,
   TILE_COLORS,
 } from '../data/catalog'
@@ -22,6 +24,7 @@ interface EntryModalProps {
   open: boolean
   initialEntry: SubscriptionEntry | null
   defaultDateStr?: string | null
+  defaultKind?: EntryKind
   defaultCurrency: CurrencyCode
   defaultReminderDays: number
   onClose: () => void
@@ -34,6 +37,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   open,
   initialEntry,
   defaultDateStr,
+  defaultKind = 'subscription',
   defaultCurrency,
   defaultReminderDays,
   onClose,
@@ -42,17 +46,17 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   onDuplicate,
 }) => {
   const dragControls = useDragControls()
-  const [kind, setKind] = useState<EntryKind>('subscription')
-  const [iconType, setIconType] = useState<IconType>('brand')
-  const [iconKey, setIconKey] = useState<string>('spotify')
-  const [color, setColor] = useState<string>('#1DB954')
+  const [kind, setKind] = useState<EntryKind>(defaultKind)
+  const [iconType, setIconType] = useState<IconType>(defaultKind === 'subscription' ? 'brand' : 'emoji')
+  const [iconKey, setIconKey] = useState<string>(defaultKind === 'income' ? '💼' : defaultKind === 'expense' ? '🏠' : 'spotify')
+  const [color, setColor] = useState<string>(defaultKind === 'income' ? '#10B981' : defaultKind === 'expense' ? '#6366F1' : '#1DB954')
   const [title, setTitle] = useState('')
   const [amount, setAmount] = useState('')
   const [currency, setCurrency] = useState<CurrencyCode>(defaultCurrency)
   const [cycle, setCycle] = useState<BillingCycle>('monthly')
   const [startDate, setStartDate] = useState(toDateStr(new Date()))
   const [reminderDaysBefore, setReminderDaysBefore] = useState(defaultReminderDays)
-  const [category, setCategory] = useState<string>('Streaming')
+  const [category, setCategory] = useState<string>(defaultKind === 'income' ? 'Salario' : 'Streaming')
   const [paymentMethod, setPaymentMethod] = useState('')
   const [notes, setNotes] = useState('')
   const [active, setActive] = useState(true)
@@ -84,22 +88,40 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       setNotes(initialEntry.notes)
       setActive(initialEntry.active)
     } else {
-      setKind('subscription')
-      setIconType('brand')
-      setIconKey('spotify')
-      setColor('#1DB954')
+      setKind(defaultKind)
+      if (defaultKind === 'income') {
+        setIconType('emoji')
+        setIconKey('💼')
+        setColor('#10B981')
+        setCategory('Salario')
+      } else if (defaultKind === 'expense') {
+        setIconType('emoji')
+        setIconKey('🏠')
+        setColor('#6366F1')
+        setCategory('Hogar & Servicios')
+      } else {
+        setIconType('brand')
+        setIconKey('spotify')
+        setColor('#1DB954')
+        setCategory('Streaming')
+      }
       setTitle('')
       setAmount('')
       setCurrency(defaultCurrency)
       setCycle('monthly')
       setStartDate(defaultDateStr || toDateStr(new Date()))
       setReminderDaysBefore(defaultReminderDays)
-      setCategory('Streaming')
       setPaymentMethod('')
       setNotes('')
       setActive(true)
     }
-  }, [open, initialEntry, defaultDateStr, defaultCurrency, defaultReminderDays])
+  }, [open, initialEntry, defaultDateStr, defaultKind, defaultCurrency, defaultReminderDays])
+
+  const isIncome = kind === 'income'
+  const categoryOptions = useMemo(
+    () => (isIncome ? [...INCOME_CATEGORIES] : [...CATEGORIES]),
+    [isIncome]
+  )
 
   const filteredBrands = useMemo(() => {
     const q = iconQuery.trim().toLowerCase()
@@ -113,15 +135,16 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   }, [iconQuery])
 
   const filteredEmojis = useMemo(() => {
+    const pool = isIncome ? INCOME_EMOJI_PRESETS : EMOJI_PRESETS
     const q = iconQuery.trim().toLowerCase()
-    if (!q) return EMOJI_PRESETS
-    return EMOJI_PRESETS.filter(
+    if (!q) return pool
+    return pool.filter(
       (e) =>
         e.label.toLowerCase().includes(q) ||
         e.category.toLowerCase().includes(q) ||
         e.emoji.includes(q)
     )
-  }, [iconQuery])
+  }, [iconQuery, isIncome])
 
   const moreSummary = useMemo(() => {
     const parts = [category]
@@ -256,7 +279,13 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                   <EntryIcon iconType={iconType} iconKey={iconKey} color={color} size="lg" />
                   <div>
                     <h2 className="text-[18px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-                      {initialEntry ? 'Editar pago' : 'Nuevo pago'}
+                      {initialEntry
+                        ? isIncome
+                          ? 'Editar ingreso'
+                          : 'Editar pago'
+                        : isIncome
+                          ? 'Nuevo ingreso'
+                          : 'Nuevo pago'}
                     </h2>
                     <p className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
                       Se cifrará con AES-256-GCM en tu dispositivo
@@ -279,31 +308,54 @@ export const EntryModal: React.FC<EntryModalProps> = ({
             <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
               <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
                 {/* Selector de tipo */}
-                <div className="grid grid-cols-2 p-1 rounded-2xl" style={{ background: 'var(--bg-pill)' }}>
-                  {(['subscription', 'expense'] as EntryKind[]).map((k) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => {
-                        setKind(k)
-                        setIconType(k === 'subscription' ? 'brand' : 'emoji')
-                        if (k === 'expense' && iconType === 'brand') {
-                          setIconKey('🏠')
-                          setColor('#6366F1')
-                        } else if (k === 'subscription' && iconType === 'emoji') {
-                          setIconKey('spotify')
-                          setColor('#1DB954')
-                        }
-                      }}
-                      className={`py-2 rounded-xl text-[13.5px] font-semibold transition-all cursor-pointer ${
-                        kind === k
-                          ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
-                          : 'text-[var(--text-secondary)]'
-                      }`}
-                    >
-                      {k === 'subscription' ? 'Suscripción' : 'Gasto con emoji'}
-                    </button>
-                  ))}
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl" style={{ background: 'var(--bg-pill)' }}>
+                  {(['subscription', 'expense', 'income'] as EntryKind[]).map((k) => {
+                    const activeKind = kind === k
+                    return (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => {
+                          setKind(k)
+                          if (k === 'subscription') {
+                            setIconType('brand')
+                            if (iconType !== 'brand') {
+                              setIconKey('spotify')
+                              setColor('#1DB954')
+                            }
+                            if ((INCOME_CATEGORIES as readonly string[]).includes(category)) {
+                              setCategory('Streaming')
+                            }
+                          } else if (k === 'expense') {
+                            setIconType('emoji')
+                            if (iconType === 'brand' || kind === 'income') {
+                              setIconKey('🏠')
+                              setColor('#6366F1')
+                            }
+                            if ((INCOME_CATEGORIES as readonly string[]).includes(category)) {
+                              setCategory('Hogar & Servicios')
+                            }
+                          } else {
+                            setIconType('emoji')
+                            setIconKey('💼')
+                            setColor('#10B981')
+                            if (!(INCOME_CATEGORIES as readonly string[]).includes(category)) {
+                              setCategory('Salario')
+                            }
+                          }
+                        }}
+                        className={`py-2 px-1.5 rounded-xl text-[12.5px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                          activeKind
+                            ? k === 'income'
+                              ? 'bg-emerald-500 text-zinc-950 shadow-sm'
+                              : 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
+                            : 'text-[var(--text-secondary)]'
+                        }`}
+                      >
+                        {k === 'subscription' ? 'Suscripción' : k === 'expense' ? 'Gasto' : 'Ingreso'}
+                      </button>
+                    )
+                  })}
                 </div>
 
                 {/* Selector visual de Ícono o Emoji */}
@@ -324,7 +376,9 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                         placeholder={
                           iconType === 'brand'
                             ? 'Buscar Netflix, Spotify, ChatGPT...'
-                            : 'Buscar renta, gym, luz, súper...'
+                            : isIncome
+                              ? 'Buscar salario, freelance, bono...'
+                              : 'Buscar renta, gym, luz, súper...'
                         }
                         className="w-full pl-8 pr-7 py-1.5 rounded-xl text-[13px] outline-none"
                         style={{
@@ -460,7 +514,11 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                       type="text"
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
-                      placeholder="Ej. Spotify Duo, Renta, Internet..."
+                      placeholder={
+                        isIncome
+                          ? 'Ej. Salario, Freelance, Rendimientos...'
+                          : 'Ej. Spotify Duo, Renta, Internet...'
+                      }
                       className="w-full px-3.5 py-2.5 rounded-2xl text-[15px] font-medium outline-none focus:ring-2 focus:ring-emerald-500/50"
                       style={{
                         background: 'var(--bg-surface-elevated)',
@@ -473,7 +531,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                   <div className="grid grid-cols-3 gap-2.5">
                     <div className="col-span-2">
                       <label className="block text-[12px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-                        Monto
+                        {isIncome ? 'Monto a recibir' : 'Monto'}
                       </label>
                       <input
                         type="number"
@@ -519,7 +577,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-[12px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-                      Fecha de pago
+                      {isIncome ? 'Fecha de cobro' : 'Fecha de pago'}
                     </label>
                     <input
                       type="date"
@@ -613,7 +671,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                                   color: 'var(--text-primary)',
                                 }}
                               >
-                                {CATEGORIES.map((cat) => (
+                                {categoryOptions.map((cat) => (
                                   <option key={cat} value={cat}>
                                     {cat}
                                   </option>
@@ -649,7 +707,11 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                               type="text"
                               value={paymentMethod}
                               onChange={(e) => setPaymentMethod(e.target.value)}
-                              placeholder="Método de pago (opcional, ej. Tarjeta ••4242)"
+                              placeholder={
+                                isIncome
+                                  ? 'Cuenta destino (opcional, ej. Nómina, Transferencia)'
+                                  : 'Método de pago (opcional, ej. Tarjeta ••4242)'
+                              }
                               className="w-full px-3.5 py-2 rounded-xl text-[13.5px] outline-none"
                               style={{
                                 background: 'var(--bg-surface)',
@@ -678,7 +740,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                               style={{ background: 'var(--bg-surface)' }}
                             >
                               <span className="text-[13.5px] font-medium" style={{ color: 'var(--text-primary)' }}>
-                                Suscripción activa
+                                {isIncome ? 'Ingreso activo' : 'Suscripción activa'}
                               </span>
                               <input
                                 type="checkbox"

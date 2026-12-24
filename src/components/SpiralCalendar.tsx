@@ -331,7 +331,11 @@ export const SpiralCalendar: React.FC<SpiralCalendarProps> = ({
                           color={primary.entry.color}
                           size="md"
                           className={`relative z-10 ${
-                            cell.isToday ? 'ring-2 ring-white dark:ring-emerald-300' : ''
+                            cell.isToday
+                              ? 'ring-2 ring-white dark:ring-emerald-300'
+                              : primary.entry.kind === 'income'
+                                ? 'ring-2 ring-emerald-400/75'
+                                : ''
                           }`}
                         />
 

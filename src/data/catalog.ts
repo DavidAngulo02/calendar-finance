@@ -37,6 +37,32 @@ export const CATEGORIES = [
   'Otros',
 ] as const
 
+export const INCOME_CATEGORIES = [
+  'Salario',
+  'Freelance',
+  'Negocio',
+  'Inversiones',
+  'Renta cobrada',
+  'Bono',
+  'Reembolso',
+  'Otros ingresos',
+] as const
+
+export const INCOME_EMOJI_PRESETS: EmojiPreset[] = [
+  { emoji: '💼', label: 'Salario / Nómina', category: 'Salario', color: '#10B981', defaultKind: 'income' },
+  { emoji: '💻', label: 'Freelance', category: 'Freelance', color: '#059669', defaultKind: 'income' },
+  { emoji: '🏪', label: 'Ventas / Negocio', category: 'Negocio', color: '#14B8A6', defaultKind: 'income' },
+  { emoji: '📈', label: 'Rendimientos', category: 'Inversiones', color: '#0D9488', defaultKind: 'income' },
+  { emoji: '🪙', label: 'Dividendos', category: 'Inversiones', color: '#0891B2', defaultKind: 'income' },
+  { emoji: '💵', label: 'Pago recibido', category: 'Otros ingresos', color: '#16A34A', defaultKind: 'income' },
+  { emoji: '🎁', label: 'Bono / Aguinaldo', category: 'Bono', color: '#22C55E', defaultKind: 'income' },
+  { emoji: '🏠', label: 'Renta cobrada', category: 'Renta cobrada', color: '#0EA5E9', defaultKind: 'income' },
+  { emoji: '🔄', label: 'Reembolso', category: 'Reembolso', color: '#06B6D4', defaultKind: 'income' },
+  { emoji: '🤝', label: 'Comisión', category: 'Negocio', color: '#10B981', defaultKind: 'income' },
+  { emoji: '💳', label: 'Cashback', category: 'Reembolso', color: '#0F766E', defaultKind: 'income' },
+  { emoji: '🎓', label: 'Beca / Apoyo', category: 'Otros ingresos', color: '#0284C7', defaultKind: 'income' },
+]
+
 export const BRAND_CATALOG: BrandDefinition[] = [
   // Streaming
   { id: 'netflix', name: 'Netflix', category: 'Streaming', color: '#141414', defaultAmount: 219, defaultCycle: 'monthly', keywords: ['video', 'peliculas', 'series'] },
@@ -358,6 +384,26 @@ export function buildDemoEntries(currency: CurrencyCode = 'MXN'): SubscriptionEn
       notes: '100 GB almacenamiento.',
       paymentMethod: 'Google Play',
       paidDates: now.getDate() > 7 ? [dayDate(7)] : [],
+      active: true,
+      createdAt: stamp,
+      updatedAt: stamp,
+    },
+    {
+      id: crypto.randomUUID(),
+      title: 'Salario mensual',
+      amount: 18500,
+      currency,
+      kind: 'income',
+      iconType: 'emoji',
+      iconKey: '💼',
+      color: '#10B981',
+      cycle: 'monthly',
+      startDate: dayDate(1),
+      reminderDaysBefore: 0,
+      category: 'Salario',
+      notes: 'Depósito mensual de ejemplo.',
+      paymentMethod: 'Transferencia',
+      paidDates: [dayDate(1)],
       active: true,
       createdAt: stamp,
       updatedAt: stamp,

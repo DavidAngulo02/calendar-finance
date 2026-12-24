@@ -1,4 +1,4 @@
-export type EntryKind = 'subscription' | 'expense'
+export type EntryKind = 'subscription' | 'expense' | 'income'
 export type BillingCycle = 'monthly' | 'yearly' | 'weekly' | 'quarterly' | 'once'
 export type IconType = 'brand' | 'emoji'
 export type SortMode = 'date' | 'amount' | 'name'

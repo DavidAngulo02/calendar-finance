@@ -157,129 +157,145 @@ export const UpcomingList: React.FC<UpcomingListProps> = ({
       ) : (
         <div className="space-y-2">
           <AnimatePresence initial={false}>
-            {sorted.map((occ) => (
-              <motion.div
-                key={`${occ.entry.id}-${occ.dateStr}`}
-                layout="position"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.96, height: 0, marginBottom: 0 }}
-                transition={{
-                  duration: 0.18,
-                  ease: 'easeOut',
-                }}
-              >
-                <SwipeRow
-                  rightAction={{
-                    label: occ.isPaid ? 'Pendiente' : 'Pagado',
-                    icon: occ.isPaid ? (
-                      <RotateCcw className="w-4 h-4" strokeWidth={2.5} />
-                    ) : (
-                      <Check className="w-4 h-4" strokeWidth={3} />
-                    ),
-                    bgClass: occ.isPaid ? 'bg-amber-400' : 'bg-emerald-500',
-                    textClass: 'text-zinc-950',
-                    onTrigger: () => onTogglePaid(occ.entry.id, occ.dateStr),
-                  }}
-                  leftAction={{
-                    label: 'Eliminar',
-                    icon: <Trash2 className="w-4 h-4" strokeWidth={2.4} />,
-                    bgClass: 'bg-rose-500',
-                    textClass: 'text-white',
-                    onTrigger: () => onDeleteEntry(occ.entry.id),
+            {sorted.map((occ) => {
+              const isIncome = occ.entry.kind === 'income'
+              return (
+                <motion.div
+                  key={`${occ.entry.id}-${occ.dateStr}`}
+                  layout="position"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.96, height: 0, marginBottom: 0 }}
+                  transition={{
+                    duration: 0.18,
+                    ease: 'easeOut',
                   }}
                 >
-                  <div className="group flex items-center gap-3 px-3.5 py-3">
-                    {/* Área unificada para editar (icono + título + precio) */}
-                    <button
-                      type="button"
-                      onClick={() => onEditEntry(occ.entry.id)}
-                      className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
-                    >
-                      <div className={`relative shrink-0 transition-opacity ${occ.isPaid ? 'opacity-60' : ''}`}>
-                        <EntryIcon
-                          iconType={occ.entry.iconType}
-                          iconKey={occ.entry.iconKey}
-                          color={occ.entry.color}
-                          size="lg"
+                  <SwipeRow
+                    rightAction={{
+                      label: occ.isPaid ? 'Pendiente' : isIncome ? 'Recibido' : 'Pagado',
+                      icon: occ.isPaid ? (
+                        <RotateCcw className="w-4 h-4" strokeWidth={2.5} />
+                      ) : (
+                        <Check className="w-4 h-4" strokeWidth={3} />
+                      ),
+                      bgClass: occ.isPaid ? 'bg-amber-400' : 'bg-emerald-500',
+                      textClass: 'text-zinc-950',
+                      onTrigger: () => onTogglePaid(occ.entry.id, occ.dateStr),
+                    }}
+                    leftAction={{
+                      label: 'Eliminar',
+                      icon: <Trash2 className="w-4 h-4" strokeWidth={2.4} />,
+                      bgClass: 'bg-rose-500',
+                      textClass: 'text-white',
+                      onTrigger: () => onDeleteEntry(occ.entry.id),
+                    }}
+                  >
+                    <div className="group flex items-center gap-3 px-3.5 py-3">
+                      {/* Área unificada para editar (icono + título + precio) */}
+                      <button
+                        type="button"
+                        onClick={() => onEditEntry(occ.entry.id)}
+                        className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
+                      >
+                        <div className={`relative shrink-0 transition-opacity ${occ.isPaid ? 'opacity-60' : ''}`}>
+                          <EntryIcon
+                            iconType={occ.entry.iconType}
+                            iconKey={occ.entry.iconKey}
+                            color={occ.entry.color}
+                            size="lg"
+                          />
+                        </div>
+
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`text-[15px] font-semibold truncate ${
+                                occ.isPaid ? 'line-through opacity-55' : ''
+                              }`}
+                              style={{ color: 'var(--text-primary)' }}
+                            >
+                              {occ.entry.title}
+                            </span>
+                            {(occ.entry.kind === 'subscription' || isIncome) && occ.entry.cycle !== 'once' && (
+                              <Repeat
+                                className="w-3 h-3 shrink-0 opacity-50"
+                                style={{ color: isIncome ? 'var(--accent)' : 'var(--text-secondary)' }}
+                              />
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 mt-0.5 text-[12.5px]">
+                            <span
+                              className={`truncate ${
+                                occ.isToday && !occ.isPaid ? 'font-semibold' : ''
+                              }`}
+                              style={{
+                                color:
+                                  occ.isToday && !occ.isPaid
+                                    ? 'var(--accent)'
+                                    : occ.isPast && !occ.isPaid && !isIncome
+                                      ? 'var(--danger)'
+                                      : 'var(--text-secondary)',
+                              }}
+                            >
+                              {occ.isPaid
+                                ? `${isIncome ? 'Recibido' : 'Pagado'} · ${formatRelativeDateEs(occ.date)}`
+                                : formatRelativeDateEs(occ.date)}
+                            </span>
+                            <span style={{ color: 'var(--text-muted)' }}>·</span>
+                            <span className="truncate text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                              {CYCLE_LABELS[occ.entry.cycle]}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <div
+                            className={`text-[15.5px] font-bold tabular-nums ${
+                              occ.isPaid ? 'opacity-50' : ''
+                            } ${isIncome ? 'text-emerald-400' : ''}`}
+                            style={isIncome ? undefined : { color: 'var(--text-primary)' }}
+                          >
+                            {isIncome ? '+' : ''}
+                            {formatMoney(occ.entry.amount, occ.entry.currency)}
+                          </div>
+                        </div>
+                      </button>
+
+                      {/* Check visible para marcar como pagado / recibido */}
+                      <button
+                        type="button"
+                        onClick={() => onTogglePaid(occ.entry.id, occ.dateStr)}
+                        aria-label={
+                          occ.isPaid
+                            ? 'Marcar como pendiente'
+                            : isIncome
+                              ? 'Marcar como recibido'
+                              : 'Marcar como pagado'
+                        }
+                        title={
+                          occ.isPaid
+                            ? 'Marcar como pendiente'
+                            : isIncome
+                              ? 'Marcar como recibido'
+                              : 'Marcar como pagado'
+                        }
+                        className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer active:scale-90 transition-all ${
+                          occ.isPaid
+                            ? 'bg-emerald-500 text-zinc-950 shadow-sm shadow-emerald-500/25'
+                            : 'border border-[var(--border-strong)] hover:border-emerald-400 text-[var(--text-muted)] hover:text-emerald-400'
+                        }`}
+                      >
+                        <Check
+                          className={`w-4 h-4 ${occ.isPaid ? '' : 'opacity-45'}`}
+                          strokeWidth={occ.isPaid ? 3.2 : 2.5}
                         />
-                      </div>
-
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className={`text-[15px] font-semibold truncate ${
-                              occ.isPaid ? 'line-through opacity-55' : ''
-                            }`}
-                            style={{ color: 'var(--text-primary)' }}
-                          >
-                            {occ.entry.title}
-                          </span>
-                          {occ.entry.kind === 'subscription' && occ.entry.cycle !== 'once' && (
-                            <Repeat
-                              className="w-3 h-3 shrink-0 opacity-50"
-                              style={{ color: 'var(--text-secondary)' }}
-                            />
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1.5 mt-0.5 text-[12.5px]">
-                          <span
-                            className={`truncate ${
-                              occ.isToday && !occ.isPaid ? 'font-semibold' : ''
-                            }`}
-                            style={{
-                              color:
-                                occ.isToday && !occ.isPaid
-                                  ? 'var(--accent)'
-                                  : occ.isPast && !occ.isPaid
-                                    ? 'var(--danger)'
-                                    : 'var(--text-secondary)',
-                            }}
-                          >
-                            {occ.isPaid
-                              ? `Pagado · ${formatRelativeDateEs(occ.date)}`
-                              : formatRelativeDateEs(occ.date)}
-                          </span>
-                          <span style={{ color: 'var(--text-muted)' }}>·</span>
-                          <span className="truncate text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                            {CYCLE_LABELS[occ.entry.cycle]}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="text-right shrink-0">
-                        <div
-                          className={`text-[15.5px] font-bold tabular-nums ${
-                            occ.isPaid ? 'opacity-50' : ''
-                          }`}
-                          style={{ color: 'var(--text-primary)' }}
-                        >
-                          {formatMoney(occ.entry.amount, occ.entry.currency)}
-                        </div>
-                      </div>
-                    </button>
-
-                    {/* Check visible para marcar como pagado */}
-                    <button
-                      type="button"
-                      onClick={() => onTogglePaid(occ.entry.id, occ.dateStr)}
-                      aria-label={occ.isPaid ? 'Marcar como pendiente' : 'Marcar como pagado'}
-                      title={occ.isPaid ? 'Marcar como pendiente' : 'Marcar como pagado'}
-                      className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer active:scale-90 transition-all ${
-                        occ.isPaid
-                          ? 'bg-emerald-500 text-zinc-950 shadow-sm shadow-emerald-500/25'
-                          : 'border border-[var(--border-strong)] hover:border-emerald-400 text-[var(--text-muted)] hover:text-emerald-400'
-                      }`}
-                    >
-                      <Check
-                        className={`w-4 h-4 ${occ.isPaid ? '' : 'opacity-45'}`}
-                        strokeWidth={occ.isPaid ? 3.2 : 2.5}
-                      />
-                    </button>
-                  </div>
-                </SwipeRow>
-              </motion.div>
-            ))}
+                      </button>
+                    </div>
+                  </SwipeRow>
+                </motion.div>
+              )
+            })}
           </AnimatePresence>
         </div>
       )}
