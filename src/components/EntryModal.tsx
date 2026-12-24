@@ -215,6 +215,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       paymentMethod: paymentMethod.trim() || undefined,
       notes: notes.trim(),
       paidDates: initialEntry?.paidDates ?? [],
+      paymentHistory: initialEntry?.paymentHistory ?? {},
       active,
       createdAt: initialEntry?.createdAt ?? now,
       updatedAt: now,
@@ -305,8 +306,8 @@ export const EntryModal: React.FC<EntryModalProps> = ({
             </div>
 
             {/* Formulario: cuerpo con scroll + footer fijo */}
-            <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
-              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+            <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+              <div className="flex-1 overflow-y-auto overflow-x-hidden px-5 py-4 space-y-4">
                 {/* Selector de tipo */}
                 <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl" style={{ background: 'var(--bg-pill)' }}>
                   {(['subscription', 'expense', 'income'] as EntryKind[]).map((k) => {
@@ -367,7 +368,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                   }}
                 >
                   <div className="flex items-center gap-2">
-                    <div className="relative flex-1">
+                    <div className="relative flex-1 min-w-0">
                       <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 opacity-45" />
                       <input
                         type="text"
@@ -528,8 +529,8 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                     />
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2.5">
-                    <div className="col-span-2">
+                  <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-2.5">
+                    <div className="min-w-0">
                       <label className="block text-[12px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
                         {isIncome ? 'Monto a recibir' : 'Monto'}
                       </label>
@@ -541,7 +542,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                         value={amount}
                         onChange={(e) => setAmount(e.target.value)}
                         placeholder="0.00"
-                        className="w-full px-3.5 py-2.5 rounded-2xl text-[16px] font-bold tabular-nums outline-none focus:ring-2 focus:ring-emerald-500/50"
+                        className="w-full min-w-0 max-w-full h-[44px] px-3.5 rounded-2xl text-[16px] font-bold tabular-nums outline-none focus:ring-2 focus:ring-emerald-500/50"
                         style={{
                           background: 'var(--bg-surface-elevated)',
                           border: '1px solid var(--border-subtle)',
@@ -549,14 +550,14 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                         }}
                       />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <label className="block text-[12px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
                         Moneda
                       </label>
                       <select
                         value={currency}
                         onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                        className="w-full px-2.5 py-2.5 rounded-2xl text-[14px] font-semibold outline-none"
+                        className="w-full min-w-0 max-w-full h-[44px] px-2.5 rounded-2xl text-[14px] font-semibold outline-none"
                         style={{
                           background: 'var(--bg-surface-elevated)',
                           border: '1px solid var(--border-subtle)',
@@ -574,8 +575,8 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                 </div>
 
                 {/* Fecha y Ciclo */}
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
+                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2.5">
+                  <div className="min-w-0">
                     <label className="block text-[12px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
                       {isIncome ? 'Fecha de cobro' : 'Fecha de pago'}
                     </label>
@@ -583,7 +584,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                       type="date"
                       value={startDate}
                       onChange={(e) => setStartDate(e.target.value)}
-                      className="w-full px-3 py-2.5 rounded-2xl text-[14px] font-medium outline-none"
+                      className="block w-full min-w-0 max-w-full h-[44px] appearance-none px-3 rounded-2xl text-[13.5px] font-medium outline-none"
                       style={{
                         background: 'var(--bg-surface-elevated)',
                         border: '1px solid var(--border-subtle)',
@@ -591,14 +592,14 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                       }}
                     />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-[12px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
                       Frecuencia
                     </label>
                     <select
                       value={cycle}
                       onChange={(e) => setCycle(e.target.value as BillingCycle)}
-                      className="w-full px-3 py-2.5 rounded-2xl text-[14px] font-medium outline-none"
+                      className="block w-full min-w-0 max-w-full h-[44px] px-3 rounded-2xl text-[13.5px] font-medium outline-none"
                       style={{
                         background: 'var(--bg-surface-elevated)',
                         border: '1px solid var(--border-subtle)',

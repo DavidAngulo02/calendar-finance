@@ -643,6 +643,7 @@ export function App() {
                 onTogglePaid={handleTogglePaid}
                 onDeleteEntry={handleDeleteEntry}
                 onEditEntry={openEditModal}
+                onSelectDate={setSelectedDateStr}
                 onAddNew={() => openAddModal(undefined, calendarFilter === 'income' ? 'income' : 'subscription')}
                 fallbackCurrency={settings.currency}
               />

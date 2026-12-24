@@ -15,6 +15,7 @@ interface UpcomingListProps {
   onTogglePaid: (entryId: string, dateStr: string) => void
   onDeleteEntry: (entryId: string) => void
   onEditEntry: (entryId: string) => void
+  onSelectDate?: (dateStr: string) => void
   onAddNew: () => void
   fallbackCurrency: CurrencyCode
 }
@@ -34,6 +35,7 @@ export const UpcomingList: React.FC<UpcomingListProps> = ({
   onTogglePaid,
   onDeleteEntry,
   onEditEntry,
+  onSelectDate,
   onAddNew,
 }) => {
   const [sortOpen, setSortOpen] = useState(false)
@@ -195,26 +197,26 @@ export const UpcomingList: React.FC<UpcomingListProps> = ({
                       onTrigger: () => onDeleteEntry(occ.entry.id),
                     }}
                   >
-                    <div className="group flex items-center gap-3 px-3.5 py-3">
+                    <div className="group flex items-center gap-2.5 px-3 py-2.5">
                       {/* Área unificada para editar (icono + título + precio) */}
                       <button
                         type="button"
                         onClick={() => onEditEntry(occ.entry.id)}
-                        className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
+                        className="flex items-center gap-2.5 flex-1 min-w-0 text-left cursor-pointer"
                       >
                         <div className={`relative shrink-0 transition-opacity ${occ.isPaid ? 'opacity-60' : ''}`}>
                           <EntryIcon
                             iconType={occ.entry.iconType}
                             iconKey={occ.entry.iconKey}
                             color={occ.entry.color}
-                            size="lg"
+                            size="md"
                           />
                         </div>
 
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5">
                             <span
-                              className={`text-[15px] font-semibold truncate ${
+                              className={`text-[14.5px] font-semibold truncate ${
                                 occ.isPaid ? 'line-through opacity-55' : ''
                               }`}
                               style={{ color: 'var(--text-primary)' }}
@@ -228,9 +230,9 @@ export const UpcomingList: React.FC<UpcomingListProps> = ({
                               />
                             )}
                           </div>
-                          <div className="flex items-center gap-1.5 mt-0.5 text-[12.5px]">
+                          <div className="flex items-center gap-1 mt-0.5 text-[11.5px] min-w-0">
                             <span
-                              className={`truncate ${
+                              className={`shrink-0 whitespace-nowrap ${
                                 occ.isToday && !occ.isPaid ? 'font-semibold' : ''
                               }`}
                               style={{
@@ -246,8 +248,8 @@ export const UpcomingList: React.FC<UpcomingListProps> = ({
                                 ? `${isIncome ? 'Recibido' : 'Pagado'} · ${formatRelativeDateEs(occ.date)}`
                                 : formatRelativeDateEs(occ.date)}
                             </span>
-                            <span style={{ color: 'var(--text-muted)' }}>·</span>
-                            <span className="truncate text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                            <span className="shrink-0" style={{ color: 'var(--text-muted)' }}>·</span>
+                            <span className="truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
                               {CYCLE_LABELS[occ.entry.cycle]}
                             </span>
                           </div>
@@ -255,7 +257,7 @@ export const UpcomingList: React.FC<UpcomingListProps> = ({
 
                         <div className="text-right shrink-0">
                           <div
-                            className={`text-[15.5px] font-bold tabular-nums ${
+                            className={`text-[14.5px] font-bold tabular-nums leading-tight ${
                               occ.isPaid ? 'opacity-50' : ''
                             } ${isIncome ? 'text-emerald-400' : ''}`}
                             style={isIncome ? undefined : { color: 'var(--text-primary)' }}
@@ -263,10 +265,32 @@ export const UpcomingList: React.FC<UpcomingListProps> = ({
                             {isIncome ? '+' : ''}
                             {formatMoney(getOccurrenceAmount(occ), occ.entry.currency)}
                           </div>
-                          {Math.abs(getOccurrenceAmount(occ) - occ.entry.amount) >= 0.005 && (
-                            <div className="text-[10px] font-semibold leading-tight" style={{ color: 'var(--accent)' }}>
+                          {Math.abs(getOccurrenceAmount(occ) - occ.entry.amount) >= 0.005 ? (
+                            <span
+                              onClick={(e) => {
+                                if (!onSelectDate) return
+                                e.stopPropagation()
+                                onSelectDate(occ.dateStr)
+                              }}
+                              className="inline-block text-[10px] font-semibold leading-tight mt-0.5 px-1.5 py-0.5 rounded-full"
+                              style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                            >
                               Ajustado
-                            </div>
+                            </span>
+                          ) : (
+                            occ.entry.cycle === 'biweekly' &&
+                            occ.dayOfMonth === 31 && (
+                              <span
+                                onClick={(e) => {
+                                  if (!onSelectDate) return
+                                  e.stopPropagation()
+                                  onSelectDate(occ.dateStr)
+                                }}
+                                className="inline-block text-[10px] font-semibold leading-tight mt-0.5 px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-500"
+                              >
+                                +1 día · Ajustar
+                              </span>
+                            )
                           )}
                         </div>
                       </button>
@@ -289,7 +313,7 @@ export const UpcomingList: React.FC<UpcomingListProps> = ({
                               ? 'Marcar como recibido'
                               : 'Marcar como pagado'
                         }
-                        className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer active:scale-90 transition-all ${
+                        className={`w-8.5 h-8.5 rounded-full flex items-center justify-center shrink-0 cursor-pointer active:scale-90 transition-all ${
                           occ.isPaid
                             ? 'bg-emerald-500 text-zinc-950 shadow-sm shadow-emerald-500/25'
                             : 'border border-[var(--border-strong)] hover:border-emerald-400 text-[var(--text-muted)] hover:text-emerald-400'
