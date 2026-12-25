@@ -5,7 +5,11 @@
 <br />
 
 <p>
-  <strong>Controla tus suscripciones, fechas de pago y gastos diarios en un calendario físico con arillos, animaciones 3D y cifrado real de extremo a extremo (Zero-Knowledge).</strong>
+  <strong>Controla tus suscripciones, gastos e ingresos en un calendario físico con arillos, animaciones 3D, ahorro inteligente y cifrado real de extremo a extremo (Zero-Knowledge).</strong>
+</p>
+
+<p>
+  <a href="https://calendar-finance-liart.vercel.app"><img src="https://img.shields.io/badge/App_en_vivo-calendar--finance-10B981?style=for-the-badge&logo=vercel&logoColor=white" alt="Abrir Calendar Finance en vivo" /></a>
 </p>
 
 <p>
@@ -17,7 +21,7 @@
   <img src="https://img.shields.io/badge/Framer_Motion-12-0055FF?style=flat-square&logo=framer&logoColor=white" alt="Framer Motion" />
   <img src="https://img.shields.io/badge/E2EE-AES--256--GCM-10B981?style=flat-square&logo=letsencrypt&logoColor=white" alt="E2EE AES-256-GCM" />
   <img src="https://img.shields.io/badge/Supabase-Free_Tier-3ECF8E?style=flat-square&logo=supabase&logoColor=052E16" alt="Supabase" />
-  <img src="https://img.shields.io/badge/Vercel-Ready-000000?style=flat-square&logo=vercel&logoColor=white" alt="Vercel" />
+  <img src="https://img.shields.io/badge/Vercel-Live-000000?style=flat-square&logo=vercel&logoColor=white" alt="Vercel" />
   <img src="https://img.shields.io/badge/Licencia-All_Rights_Reserved-F43F5E?style=flat-square" alt="All Rights Reserved" />
 </p>
 
@@ -26,7 +30,7 @@
   <a href="#-vista-previa"><strong>Capturas</strong></a> ·
   <a href="#-características"><strong>Características</strong></a> ·
   <a href="#-arquitectura-zero-knowledge-e2ee"><strong>Seguridad E2EE</strong></a> ·
-  <a href="#-arquitectura-poo-y-modular"><strong>Arquitectura</strong></a> ·
+  <a href="#-arquitectura-de-alto-nivel"><strong>Arquitectura</strong></a> ·
   <a href="#-despliegue-gratis-supabase--vercel"><strong>Despliegue</strong></a>
 </p>
 
@@ -90,7 +94,7 @@ Quería una app para llevar todas mis **suscripciones y gastos recurrentes** en 
   </tr>
 </table>
 
-### Bóveda Zero-Knowledge e Inspector E2EE en vivo
+### Bóveda Zero-Knowledge e Inspector E2EE *(bóveda de demostración)*
 
 <table>
   <tr>
@@ -99,8 +103,8 @@ Quería una app para llevar todas mis **suscripciones y gastos recurrentes** en 
       <sub><b>1. Crear bóveda</b><br />Frase maestra local</sub>
     </td>
     <td align="center" width="25%">
-      <img src="./docs/screenshots/recovery-key.png" alt="Llave de recuperación de 24 caracteres" width="180" /><br />
-      <sub><b>2. Recovery Key</b><br />24 caracteres offline</sub>
+      <img src="./docs/screenshots/recovery-key.png" alt="Llave de recuperación de ejemplo" width="180" /><br />
+      <sub><b>2. Recovery Key</b><br />24 caracteres (demo)</sub>
     </td>
     <td align="center" width="25%">
       <img src="./docs/screenshots/vault-e2ee.png" alt="Ajustes de Bóveda E2EE" width="180" /><br />
@@ -108,7 +112,7 @@ Quería una app para llevar todas mis **suscripciones y gastos recurrentes** en 
     </td>
     <td align="center" width="25%">
       <img src="./docs/screenshots/inspector-e2ee.png" alt="Inspector Zero-Knowledge en vivo" width="180" /><br />
-      <sub><b>4. Inspector E2EE</b><br />Ciphertext real opaco</sub>
+      <sub><b>4. Inspector E2EE</b><br />Ciphertext opaco (demo)</sub>
     </td>
   </tr>
 </table>
@@ -119,8 +123,10 @@ Quería una app para llevar todas mis **suscripciones y gastos recurrentes** en 
 
 ## Características
 
-- **Ingresos, egresos y balance neto** — Registra **suscripciones**, **gastos** e **ingresos** con filtro rápido **`Todo | Ingresos | Egresos`**, balance mensual en el héroe, comparativa mes actual vs. anterior y proyección acumulada a **12 meses**.
-- **Ahorro sin sacrificar tu vida** — Planificador inteligente en *Stats* que descuenta tus fijos y protege **despensa, transporte, salidas sociales y antojos** (3 perfiles sugeridos o montos personalizados) para calcular cuánto ahorrar al mes, por quincena y al año, además de tu presupuesto semanal para gustos.
+- **Ingresos, egresos y balance neto** — Registra **suscripciones**, **gastos** e **ingresos** (recurrentes o de pago único) con filtro rápido **`Todo | Ingresos | Egresos`**, balance mensual en el héroe, movimientos **agrupados por día** con neto diario, comparativa mes actual vs. anterior y proyección acumulada a **12 meses**.
+- **Repartidor de saldo (*Money Splitter*)** — Ingresa tu saldo actual y la app reparte automáticamente cuánto apartar para pagos pendientes, ahorro y libre para gastar, evitando descontar dos veces pagos únicos ya cubiertos.
+- **Ahorro sin sacrificar tu vida** — Planificador inteligente en *Stats* que descuenta tus fijos y protege **despensa, transporte, salidas sociales y antojos** (3 perfiles sugeridos o montos personalizados) con prorrateo real desde la fecha de inicio de ahorro.
+- **Cuentas multi-tenant y recuperación de contraseña** — Registro, inicio de sesión y flujo de *«¿Olvidaste tu contraseña?»* por correo electrónico, totalmente separado de la frase maestra E2EE para preservar el cifrado Zero-Knowledge.
 - **Calendario físico animado** — Tarjeta con arillos metálicos, perforaciones y transición *page-flip 3D* al cambiar de mes (con flechas o gesto *swipe* en móvil).
 - **Contador héroe con física spring** — El balance o total pendiente del mes se anima suavemente al navegar, agregar movimientos o marcar pagos como pagados/recibidos.
 - **Ajuste de monto real por fecha (incluyendo día extra 31)** — Ideal para quincenas de meses de 31 días, horas extras o recibos variables. Toca el monto desde el detalle del día (o el badge **`+1 día · Ajustar`**) para guardar el depósito exacto en `paymentHistory` sin alterar tus demás fechas.
@@ -162,46 +168,20 @@ flowchart LR
 
 ---
 
-## Arquitectura POO y modular
+## Arquitectura de alto nivel
 
-Toda la lógica crítica está centralizada en [`src/core/`](./src/core/index.ts) aplicando separación de responsabilidades y patrones de diseño:
+El proyecto sigue una arquitectura modular orientada a objetos (**POO**) separando interfaz, lógica de dominio, cifrado y persistencia:
 
-```text
-calendar-finance/
-├── docs/                        # Banner SVG, demo GIF y capturas oficiales
-├── public/                      # PWA manifest, Service Worker e iconos PNG/SVG
-├── supabase/
-│   └── schema.sql               # Tablas E2EE (user_vaults, encrypted_entries) + RLS
-└── src/
-    ├── core/
-    │   ├── config/
-    │   │   └── app.config.ts    # Single Source of Truth (crypto, storage, monedas, locale)
-    │   ├── crypto/
-    │   │   ├── CryptoEngine.ts    # Motor E2EE (PBKDF2, AES-256-GCM, Envelope, Recovery Key)
-    │   │   └── DeviceKeyStore.ts  # CryptoKey no extraíble en IndexedDB (dispositivo confiable)
-    │   ├── domain/
-    │   │   ├── SubscriptionModel.ts  # Entidad de dominio, paymentHistory y reglas
-    │   │   └── RecurrenceEngine.ts   # Motor de recurrencias (incl. quincenal/catorcenal)
-    │   ├── repositories/
-    │   │   ├── IVaultRepository.ts         # Contrato Repository / Strategy
-    │   │   ├── SupabaseVaultRepository.ts  # Persistencia cloud multi-tenant E2EE
-    │   │   ├── LocalVaultRepository.ts     # Persistencia local cifrada
-    │   │   └── VaultRepositoryFactory.ts   # Factory según entorno
-    │   └── services/
-    │       ├── VaultService.ts           # Facade que orquesta CryptoEngine + Repository
-    │       ├── StatsService.ts           # KPIs, comparativa, duplicados y proyección 12 meses
-    │       ├── SavingsPlannerService.ts  # Algoritmo de ahorro según estilo de vida
-    │       ├── NotificationService.ts    # Recordatorios locales Zero-Knowledge
-    │       ├── IcsExportService.ts       # Exportador .ics con alarmas VALARM
-    │       └── CsvExportService.ts       # Exportador .csv para Excel / Google Sheets
-    ├── hooks/
-    │   └── useVault.ts          # Controlador React delgado conectado a VaultService
-    ├── data/
-    │   └── catalog.ts           # Catálogo de 41+ marcas (incl. MX), emojis y datos demo
-    ├── components/              # UI animada (SpiralCalendar, EntryModal, StatsView, SmartSavingsCard…)
-    ├── types/                   # Tipos TypeScript compartidos
-    └── App.tsx                  # Shell principal, filtros y navegación móvil
-```
+| Capa | Patrón / Rol | Responsabilidad |
+|---|---|---|
+| **Configuración** | *Single Source of Truth* | Parámetros criptográficos, monedas, ciclos y locale centralizados. |
+| **Motor Criptográfico** | Encapsulación (`Web Crypto API` + `IndexedDB`) | Derivación `PBKDF2`, cifrado `AES-256-GCM`, *Envelope Encryption*, `Recovery Key` y llave no extraíble para dispositivo confiable. |
+| **Dominio** | *Domain Model* & Motor de recurrencias | Validación de entradas, historial de montos reales por fecha y recurrencias (mensual, quincenal, catorcenal, semanal, trimestral, anual y única). |
+| **Repositorios** | *Repository / Strategy / Factory* | Intercambio transparente entre **Supabase multi-tenant** y **Bóveda Local**. |
+| **Servicios** | *Facade* | Orquestación de bóveda, autenticación/recuperación, métricas, ahorro inteligente, repartidor de saldo, alertas y exportaciones (`.ics`, `.csv`, `.json`). |
+| **Presentación** | React + Hooks + Framer Motion | Componentes animados con ayudas contextuales (*InfoTip*), *swipe*, *Deshacer* y aviso de actualización PWA. |
+
+> *La estructura interna del código se mantiene desacoplada y modular dentro de `src/`.*
 
 ---
 
@@ -266,7 +246,10 @@ El SMTP integrado de Supabase **solo envía a miembros de tu organización** y t
 - [x] Arquitectura POO modular centralizada (`src/core/`)
 - [x] Ingresos, balance neto, gráfica comparativa y proyección acumulada a 12 meses
 - [x] Frecuencias quincenal y catorcenal (14d) + ajuste de monto real por fecha (`+1 día` en mes de 31)
-- [x] Algoritmo **Ahorro sin sacrificar tu vida** (despensa, transporte, salidas sociales y antojos)
+- [x] Algoritmo **Ahorro sin sacrificar tu vida** (con prorrateo desde fecha de inicio)
+- [x] Repartidor de saldo actual y pagos pendientes (*Money Splitter*)
+- [x] Movimientos agrupados por día con neto diario y ayudas contextuales (`InfoTip`)
+- [x] Recuperación de contraseña de acceso por correo (separada de la bóveda E2EE)
 - [x] Filtro rápido en calendario (`Todo | Ingresos | Egresos`)
 - [x] Comparativa mes actual vs. anterior y detección automática de cobros duplicados
 - [x] Presupuesto mensual y meta de ahorro con alertas visuales
