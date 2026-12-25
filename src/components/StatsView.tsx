@@ -103,21 +103,30 @@ export const StatsView: React.FC<StatsViewProps> = ({
       {/* Hero de Balance Anual cuando existen ingresos */}
       {stats.hasIncome ? (
         <>
-          <div className="rounded-[26px] p-5 calendar-card-surface space-y-3.5">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div
-                  className="flex items-center gap-1.5 text-[12px] font-medium mb-1"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  <Wallet className="w-3.5 h-3.5 text-emerald-400" />
-                  Ganancia / balance proyectado (12 meses)
-                </div>
-                <div
-                  className={`text-[30px] font-bold tabular-nums tracking-tight leading-none ${
-                    annualPositive ? 'text-emerald-400' : 'text-rose-400'
-                  }`}
-                >
+          <div className="space-y-1.5">
+            <div className="text-[10.5px] font-bold tracking-wider px-1" style={{ color: 'var(--text-muted)' }}>
+              RESUMEN
+            </div>
+            <div className="rounded-[22px] p-4 calendar-card-surface space-y-3.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div
+                    className="flex items-center gap-1.5 text-[12px] font-medium mb-1"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    <Wallet className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                    <span className="truncate">Proyección anual</span>
+                    <InfoTip
+                      title="Proyección anual"
+                      description="Balance estimado acumulado en 12 meses con tus ingresos y egresos fijos actuales (antes de gastos variables de estilo de vida)."
+                      formula="(Ingresos − Fijos) × 12"
+                    />
+                  </div>
+                  <div
+                    className={`text-[30px] font-bold tabular-nums tracking-tight leading-none ${
+                      annualPositive ? 'text-emerald-300' : 'text-rose-400'
+                    }`}
+                  >
                   {annualPositive && stats.projected12MonthNet > 0 ? '+' : ''}
                   {formatMoney(stats.projected12MonthNet, currency)}
                 </div>
@@ -161,6 +170,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
                   {formatMoney(stats.annualTotal, currency)} / año
                 </div>
               </div>
+            </div>
             </div>
           </div>
 
@@ -532,8 +542,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
               description="Compara tus egresos y balance del mes actual contra el mes anterior usando tus montos reales ajustados cuando existan."
             />
           </h3>
-          <span className="text-[11px] font-medium capitalize" style={{ color: 'var(--text-muted)' }}>
-            {stats.comparison.prevLabel} vs. {stats.comparison.currLabel}
+          <span className="text-[11px] font-semibold uppercase tracking-wider shrink-0" style={{ color: 'var(--text-muted)' }}>
+            {stats.comparison.prevLabel.slice(0, 3)} vs. {stats.comparison.currLabel.slice(0, 3)}
           </span>
         </div>
 

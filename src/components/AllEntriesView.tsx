@@ -8,6 +8,7 @@ import {
   formatRelativeDateEs,
   getNextOccurrence,
 } from '../lib/dates'
+import { SubscriptionModel } from '../core'
 import { EntryIcon } from './EntryIcon'
 import { SwipeRow } from './SwipeRow'
 
@@ -20,6 +21,15 @@ interface AllEntriesViewProps {
 }
 
 type FilterTab = 'all' | 'income' | 'subscription' | 'expense' | 'paused'
+
+interface EntryGroup {
+  id: string
+  label: string
+  isIncome: boolean
+  monthlyTotal: number
+  currency: SubscriptionEntry['currency']
+  items: SubscriptionEntry[]
+}
 
 export const AllEntriesView: React.FC<AllEntriesViewProps> = ({
   entries,
@@ -76,13 +86,131 @@ export const AllEntriesView: React.FC<AllEntriesViewProps> = ({
       .sort((a, b) => Number(b.active) - Number(a.active) || b.amount - a.amount)
   }, [entries, filter, query])
 
+  const groups = useMemo<EntryGroup[]>(() => {
+    const buckets: Array<{ id: string; label: string; isIncome: boolean; items: SubscriptionEntry[] }> = [
+      { id: 'income', label: 'INGRESOS', isIncome: true, items: [] },
+      { id: 'subscription', label: 'SUSCRIPCIONES', isIncome: false, items: [] },
+      { id: 'expense', label: 'GASTOS', isIncome: false, items: [] },
+      { id: 'paused', label: 'PAUSADAS', isIncome: false, items: [] },
+    ]
+    for (const e of filtered) {
+      if (!e.active) buckets[3].items.push(e)
+      else if (e.kind === 'income') buckets[0].items.push(e)
+      else if (e.kind === 'subscription') buckets[1].items.push(e)
+      else buckets[2].items.push(e)
+    }
+    return buckets
+      .filter((b) => b.items.length > 0)
+      .map((b) => ({
+        ...b,
+        currency: b.items[0].currency,
+        monthlyTotal: b.items.reduce((sum, item) => sum + new SubscriptionModel(item).monthlyEquivalent(), 0),
+      }))
+  }, [filtered])
+
+  const renderEntryRow = (entry: SubscriptionEntry) => {
+    const next = getNextOccurrence(entry)
+    const isIncome = entry.kind === 'income'
+    const cycleLabel =
+      isIncome && entry.cycle === 'once' ? 'Ingreso único' : CYCLE_LABELS[entry.cycle]
+
+    return (
+      <SwipeRow
+        grouped
+        rightAction={{
+          label: entry.active ? 'Pausar' : 'Reanudar',
+          icon: entry.active ? (
+            <Pause className="w-4 h-4" strokeWidth={2.4} />
+          ) : (
+            <Play className="w-4 h-4" strokeWidth={2.4} />
+          ),
+          bgClass: entry.active ? 'bg-amber-400' : 'bg-emerald-500',
+          textClass: 'text-zinc-950',
+          onTrigger: () => onToggleActive(entry.id),
+        }}
+        leftAction={{
+          label: 'Eliminar',
+          icon: <Trash2 className="w-4 h-4" strokeWidth={2.4} />,
+          bgClass: 'bg-rose-500',
+          textClass: 'text-white',
+          onTrigger: () => onDeleteEntry(entry.id),
+        }}
+      >
+        <div
+          className={`flex items-center gap-2.5 px-3.5 py-2.5 ${
+            !entry.active ? 'opacity-65' : ''
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => onEditEntry(entry.id)}
+            className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer py-0.5"
+          >
+            <EntryIcon
+              iconType={entry.iconType}
+              iconKey={entry.iconKey}
+              color={entry.color}
+              size="md"
+            />
+            <div className="flex-1 min-w-0">
+              <div className="text-[14.5px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                {entry.title}
+              </div>
+              <div className="text-[11.5px] truncate mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                {entry.active && next
+                  ? `Próx: ${formatRelativeDateEs(next.date)}`
+                  : entry.active
+                    ? cycleLabel
+                    : 'Pausada'}
+              </div>
+            </div>
+            <div className="text-right shrink-0">
+              <div
+                className={`text-[14.5px] font-bold tabular-nums leading-tight ${isIncome ? 'text-emerald-400' : ''}`}
+                style={isIncome ? undefined : { color: 'var(--text-primary)' }}
+              >
+                {isIncome ? '+' : ''}
+                {formatMoney(entry.amount, entry.currency)}
+              </div>
+              <div className="text-[10.5px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                {cycleLabel}
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onToggleActive(entry.id)}
+            title={entry.active ? 'Pausar' : 'Reanudar'}
+            aria-label={entry.active ? `Pausar ${entry.title}` : `Reanudar ${entry.title}`}
+            className="w-7.5 h-7.5 rounded-full flex items-center justify-center shrink-0 cursor-pointer active:scale-90 transition-all hover:bg-black/5 dark:hover:bg-white/10"
+            style={{
+              border: '1px solid var(--border-subtle)',
+              color: entry.active ? 'var(--text-muted)' : 'var(--accent)',
+            }}
+          >
+            {entry.active ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+      </SwipeRow>
+    )
+  }
+
+  const filterTabs: Array<[FilterTab, string]> = [
+    ['all', 'Todo'],
+    ['income', 'Ingresos'],
+    ['subscription', 'Suscrips'],
+    ['expense', 'Gastos'],
+    ...(counts.paused > 0 ? ([['paused', 'Pausadas']] as Array<[FilterTab, string]>) : []),
+  ]
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      className="space-y-3.5"
+      className="space-y-4"
     >
-      {/* Buscador con botón para limpiar */}
+      {/* Buscador limpio */}
       <div className="relative">
         <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 opacity-45 pointer-events-none" />
         <input
@@ -90,7 +218,7 @@ export const AllEntriesView: React.FC<AllEntriesViewProps> = ({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Buscar ingreso, suscripción o gasto..."
-          className="w-full pl-10 pr-10 py-3 rounded-2xl text-[14px] outline-none focus:ring-2 focus:ring-emerald-500/40"
+          className="w-full pl-10 pr-10 py-2.5 rounded-2xl text-[14px] outline-none"
           style={{
             background: 'var(--bg-surface)',
             border: '1px solid var(--border-subtle)',
@@ -110,31 +238,36 @@ export const AllEntriesView: React.FC<AllEntriesViewProps> = ({
         )}
       </div>
 
-      {/* Filtros con contadores */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-        {(
-          [
-            ['all', 'Todas'],
-            ['income', 'Ingresos'],
-            ['subscription', 'Suscripciones'],
-            ['expense', 'Gastos'],
-            ['paused', 'Pausadas'],
-          ] as [FilterTab, string][]
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setFilter(id)}
-            className={`px-3.5 py-1.5 rounded-full text-[13px] font-semibold shrink-0 cursor-pointer transition-colors tabular-nums ${
-              filter === id
-                ? 'bg-emerald-500 text-zinc-950'
-                : 'text-[var(--text-secondary)] hover:bg-black/5 dark:hover:bg-white/10'
-            }`}
-            style={filter === id ? undefined : { background: 'var(--bg-pill)' }}
-          >
-            {label} <span className={filter === id ? 'opacity-75' : 'opacity-60'}>({counts[id]})</span>
-          </button>
-        ))}
+      {/* Filtros compactos estilo V1b */}
+      <div
+        className="flex items-center gap-1 p-1 rounded-full overflow-x-auto no-scrollbar"
+        style={{ background: 'var(--bg-pill)', border: '1px solid var(--border-subtle)' }}
+        role="tablist"
+        aria-label="Filtrar movimientos"
+      >
+        {filterTabs.map(([id, label]) => {
+          const active = filter === id
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setFilter(id)}
+              className="flex-1 min-w-fit px-2.5 py-1.5 rounded-full text-[12px] font-semibold shrink-0 cursor-pointer transition-colors tabular-nums whitespace-nowrap"
+              style={
+                active
+                  ? { background: 'var(--bg-surface)', color: 'var(--text-primary)' }
+                  : { color: 'var(--text-secondary)' }
+              }
+            >
+              {label}
+              {counts[id] > 0 && (
+                <span className="ml-1 opacity-55 text-[11px]">{counts[id]}</span>
+              )}
+            </button>
+          )
+        })}
       </div>
 
       {filtered.length === 0 ? (
@@ -158,104 +291,60 @@ export const AllEntriesView: React.FC<AllEntriesViewProps> = ({
             <button
               type="button"
               onClick={onAddNew}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-semibold bg-emerald-500 text-zinc-950 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-[13px] font-semibold text-zinc-950 cursor-pointer"
+              style={{ background: 'var(--accent-solid)' }}
             >
               <Plus className="w-4 h-4" /> Nuevo registro
             </button>
           )}
         </div>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-4">
           <AnimatePresence initial={false}>
-            {filtered.map((entry) => {
-              const next = getNextOccurrence(entry)
-              const isIncome = entry.kind === 'income'
-              return (
-                <motion.div
-                  key={entry.id}
-                  layout="position"
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.96, height: 0, marginBottom: 0 }}
-                  transition={{ duration: 0.18, ease: 'easeOut' }}
-                >
-                  <SwipeRow
-                    rightAction={{
-                      label: entry.active ? 'Pausar' : 'Reanudar',
-                      icon: entry.active ? (
-                        <Pause className="w-4 h-4" strokeWidth={2.4} />
-                      ) : (
-                        <Play className="w-4 h-4" strokeWidth={2.4} />
-                      ),
-                      bgClass: entry.active ? 'bg-amber-400' : 'bg-emerald-500',
-                      textClass: 'text-zinc-950',
-                      onTrigger: () => onToggleActive(entry.id),
-                    }}
-                    leftAction={{
-                      label: 'Eliminar',
-                      icon: <Trash2 className="w-4 h-4" strokeWidth={2.4} />,
-                      bgClass: 'bg-rose-500',
-                      textClass: 'text-white',
-                      onTrigger: () => onDeleteEntry(entry.id),
-                    }}
+            {groups.map((group) => (
+              <motion.section
+                key={group.id}
+                layout="position"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.97 }}
+                transition={{ duration: 0.18, ease: 'easeOut' }}
+              >
+                <div className="flex items-center justify-between px-1 mb-1.5">
+                  <span
+                    className="text-[10.5px] font-bold tracking-wider"
+                    style={{ color: 'var(--text-muted)' }}
                   >
-                    <div
-                      className={`flex items-center gap-2.5 pl-3.5 pr-2 py-2.5 ${
-                        !entry.active ? 'opacity-65' : ''
+                    {group.label}
+                  </span>
+                  {group.id !== 'paused' && group.monthlyTotal > 0 && (
+                    <span
+                      className={`text-[11.5px] font-semibold tabular-nums ${
+                        group.isIncome ? 'text-emerald-400' : ''
                       }`}
+                      style={group.isIncome ? undefined : { color: 'var(--text-secondary)' }}
                     >
-                      <button
-                        type="button"
-                        onClick={() => onEditEntry(entry.id)}
-                        className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer py-0.5"
-                      >
-                        <EntryIcon
-                          iconType={entry.iconType}
-                          iconKey={entry.iconKey}
-                          color={entry.color}
-                          size="lg"
-                        />
-                        <div className="flex-1 min-w-0">
-                          <div className="text-[15px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
-                            {entry.title}
-                          </div>
-                          <div className="text-[12px] truncate mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                            {entry.active && next
-                              ? `Próximo: ${formatRelativeDateEs(next.date)}`
-                              : entry.active
-                                ? CYCLE_LABELS[entry.cycle]
-                                : 'Pausada'}
-                          </div>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <div
-                            className={`text-[15px] font-bold tabular-nums ${isIncome ? 'text-emerald-400' : ''}`}
-                            style={isIncome ? undefined : { color: 'var(--text-primary)' }}
-                          >
-                            {isIncome ? '+' : ''}
-                            {formatMoney(entry.amount, entry.currency)}
-                          </div>
-                          <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                            {CYCLE_LABELS[entry.cycle]}
-                          </div>
-                        </div>
-                      </button>
+                      {group.isIncome ? '+' : ''}
+                      {formatMoney(group.monthlyTotal, group.currency)}/mes
+                    </span>
+                  )}
+                </div>
 
-                      <button
-                        type="button"
-                        onClick={() => onToggleActive(entry.id)}
-                        title={entry.active ? 'Pausar' : 'Reanudar'}
-                        aria-label={entry.active ? `Pausar ${entry.title}` : `Reanudar ${entry.title}`}
-                        className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 cursor-pointer active:scale-90 transition-all hover:bg-black/5 dark:hover:bg-white/10"
-                        style={{ color: entry.active ? 'var(--text-secondary)' : 'var(--accent)' }}
-                      >
-                        {entry.active ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                      </button>
+                <div
+                  className="rounded-[20px] overflow-hidden divide-y"
+                  style={{
+                    background: 'var(--bg-surface)',
+                    border: '1px solid var(--border-subtle)',
+                  }}
+                >
+                  {group.items.map((entry) => (
+                    <div key={entry.id} style={{ borderColor: 'var(--border-subtle)' }}>
+                      {renderEntryRow(entry)}
                     </div>
-                  </SwipeRow>
-                </motion.div>
-              )
-            })}
+                  ))}
+                </div>
+              </motion.section>
+            ))}
           </AnimatePresence>
         </div>
       )}

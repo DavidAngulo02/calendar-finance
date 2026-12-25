@@ -4,6 +4,8 @@ import {
   Bell,
   CalendarPlus,
   Check,
+  ChevronDown,
+  ChevronRight,
   Database,
   Download,
   Eye,
@@ -83,6 +85,7 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
   const [fingerprint, setFingerprint] = useState('...')
   const [inspectorOpen, setInspectorOpen] = useState(false)
   const [newPassOpen, setNewPassOpen] = useState(false)
+  const [techDetailsOpen, setTechDetailsOpen] = useState(false)
   const [newPass, setNewPass] = useState('')
   const [deviceBusy, setDeviceBusy] = useState(false)
   const [statusMsg, setStatusMsg] = useState('')
@@ -174,364 +177,429 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
         </motion.div>
       )}
 
-      {/* Tarjeta Zero-Knowledge E2EE */}
-      <div className="rounded-[26px] p-5 calendar-card-surface space-y-3.5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-5.5 h-5.5" />
-            </div>
-            <div>
-              <h3 className="text-[16px] font-bold" style={{ color: 'var(--text-primary)' }}>
-                Bóveda Zero-Knowledge
-              </h3>
-              <p className="text-[12px]" style={{ color: 'var(--text-secondary)' }}>
-                {mode === 'supabase' ? `Supabase E2EE · ${email}` : 'Cifrado local en este dispositivo'}
-              </p>
-            </div>
-          </div>
-          <span className="px-2.5 py-1 rounded-full text-[10.5px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-400">
-            E2EE activo
-          </span>
+      {/* SEGURIDAD */}
+      <section>
+        <div className="text-[10.5px] font-bold tracking-wider px-1 mb-1.5" style={{ color: 'var(--text-muted)' }}>
+          SEGURIDAD
         </div>
-
         <div
-          className="grid grid-cols-2 gap-2.5 rounded-2xl p-3 text-[12px]"
-          style={{ background: 'var(--bg-surface-elevated)' }}
+          className="rounded-[22px] overflow-hidden divide-y"
+          style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
         >
-          <div>
-            <div style={{ color: 'var(--text-muted)' }}>Cifrado</div>
-            <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-              AES-256-GCM
-            </div>
-          </div>
-          <div>
-            <div style={{ color: 'var(--text-muted)' }}>Derivación KDF</div>
-            <div className="font-semibold tabular-nums" style={{ color: 'var(--text-primary)' }}>
-              PBKDF2 · {Math.round(envelope.kdf_iterations / 1000)}k
-            </div>
-          </div>
-          <div className="col-span-2 pt-1 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-            <div style={{ color: 'var(--text-muted)' }}>Huella criptográfica (SHA-256)</div>
-            <div className="font-mono text-[11.5px] font-semibold mt-0.5 break-all" style={{ color: 'var(--accent)' }}>
-              {fingerprint}
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => setInspectorOpen(true)}
-            className="py-2.5 px-3 rounded-2xl text-[12.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-            style={{ background: 'var(--bg-pill)', color: 'var(--text-primary)' }}
-          >
-            <Eye className="w-3.5 h-3.5" />
-            Inspector E2EE
-          </button>
-          <button
-            type="button"
-            onClick={() => setNewPassOpen((v) => !v)}
-            className="py-2.5 px-3 rounded-2xl text-[12.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-            style={{ background: 'var(--bg-pill)', color: 'var(--text-primary)' }}
-          >
-            <KeyRound className="w-3.5 h-3.5" />
-            Cambiar frase
-          </button>
-        </div>
-
-        <AnimatePresence>
-          {newPassOpen && (
-            <motion.form
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              onSubmit={handlePassSubmit}
-              className="overflow-hidden pt-1 space-y-2"
-            >
-              <input
-                type="password"
-                value={newPass}
-                onChange={(e) => setNewPass(e.target.value)}
-                placeholder="Nueva frase maestra (mín. 8 chars)"
-                className="w-full px-3.5 py-2.5 rounded-xl text-[13.5px] outline-none"
-                style={{
-                  background: 'var(--bg-surface-elevated)',
-                  border: '1px solid var(--border-subtle)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-              <button
-                type="submit"
-                className="w-full py-2.5 rounded-xl text-[13px] font-bold bg-emerald-500 text-zinc-950 cursor-pointer"
+          {/* Estado */}
+          <div className="flex items-center justify-between gap-3 px-4 py-3.5" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0"
+                style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
               >
-                Re-envolver DEK con nueva frase
-              </button>
-            </motion.form>
-          )}
-        </AnimatePresence>
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-[15px] font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                  Bóveda privada
+                </h3>
+                <p className="text-[11.5px] truncate" style={{ color: 'var(--text-secondary)' }}>
+                  {mode === 'supabase' ? email : 'Cifrado local en este dispositivo'}
+                </p>
+              </div>
+            </div>
+            <span
+              className="px-2.5 py-1 rounded-full text-[10.5px] font-bold uppercase tracking-wider shrink-0"
+              style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+            >
+              E2EE
+            </span>
+          </div>
 
-        {onToggleRememberDevice && (
-          <div
-            className="rounded-2xl p-3.5 space-y-2"
-            style={{
-              background: 'var(--bg-surface-elevated)',
-              border: '1px solid var(--border-subtle)',
-            }}
-          >
-            <div className="flex items-center justify-between gap-3">
+          {/* Switch Recordar dispositivo */}
+          {onToggleRememberDevice && (
+            <button
+              type="button"
+              onClick={handleToggleDevice}
+              disabled={deviceBusy}
+              role="switch"
+              aria-checked={deviceRemembered}
+              className="w-full flex items-center justify-between gap-3 px-4 py-3.5 text-left cursor-pointer disabled:opacity-50"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
               <div className="min-w-0">
                 <div className="text-[13.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
                   Recordar este dispositivo
                 </div>
                 <p className="text-[11.5px] leading-snug mt-0.5" style={{ color: 'var(--text-muted)' }}>
                   {deviceRemembered
-                    ? 'Activo: guarda una llave no exportable en IndexedDB para entrar sin repetir la frase maestra.'
-                    : 'Inactivo: te pedirá la frase maestra cada vez que abras la app.'}
+                    ? 'Entra sin repetir tu frase maestra aquí.'
+                    : 'Pedirá tu frase maestra cada vez que abras la app.'}
                 </p>
               </div>
+              <span
+                className={`w-11 h-6 rounded-full p-0.5 shrink-0 transition-colors flex items-center ${
+                  deviceRemembered ? 'justify-end' : 'bg-black/20 dark:bg-white/15 justify-start'
+                }`}
+                style={deviceRemembered ? { background: 'var(--accent-solid)' } : undefined}
+              >
+                <span className="w-5 h-5 rounded-full bg-white shadow-sm" />
+              </span>
+            </button>
+          )}
+
+          {/* Acciones rápidas */}
+          <div className="px-4 py-3 space-y-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={handleToggleDevice}
-                disabled={deviceBusy}
-                className={`px-3 py-1.5 rounded-xl text-[12px] font-bold shrink-0 cursor-pointer transition-colors disabled:opacity-50 ${
-                  deviceRemembered
-                    ? 'bg-rose-500/12 text-rose-400 hover:bg-rose-500/20'
-                    : 'bg-emerald-500 text-zinc-950'
-                }`}
+                onClick={() => setInspectorOpen(true)}
+                className="py-2.5 px-3 rounded-xl text-[12.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                style={{ background: 'var(--bg-pill)', color: 'var(--text-primary)' }}
               >
-                {deviceRemembered ? 'Olvidar' : 'Activar'}
+                <Eye className="w-3.5 h-3.5" />
+                Inspector E2EE
+              </button>
+              <button
+                type="button"
+                onClick={() => setNewPassOpen((v) => !v)}
+                className="py-2.5 px-3 rounded-xl text-[12.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                style={{ background: 'var(--bg-pill)', color: 'var(--text-primary)' }}
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                Cambiar frase
               </button>
             </div>
+
+            <AnimatePresence>
+              {newPassOpen && (
+                <motion.form
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  onSubmit={handlePassSubmit}
+                  className="overflow-hidden pt-0.5 space-y-2"
+                >
+                  <input
+                    type="password"
+                    value={newPass}
+                    onChange={(e) => setNewPass(e.target.value)}
+                    placeholder="Nueva frase maestra (mín. 8 chars)"
+                    className="w-full px-3.5 py-2.5 rounded-xl text-[13.5px] outline-none"
+                    style={{
+                      background: 'var(--bg-surface-elevated)',
+                      border: '1px solid var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 rounded-xl text-[13px] font-bold text-zinc-950 cursor-pointer"
+                    style={{ background: 'var(--accent-solid)' }}
+                  >
+                    Actualizar frase maestra
+                  </button>
+                </motion.form>
+              )}
+            </AnimatePresence>
           </div>
-        )}
 
-        <button
-          type="button"
-          onClick={async () => {
-            try {
-              await onRegenerateRecovery()
-              flash('Nueva llave de recuperación generada.')
-            } catch (err) {
-              flash(
-                err instanceof Error
-                  ? err.message
-                  : 'No se pudo regenerar la llave de recuperación.'
-              )
-            }
-          }}
-          className="w-full py-2 text-[12px] font-medium cursor-pointer hover:underline"
-          style={{ color: 'var(--text-secondary)' }}
-        >
-          Regenerar llave de recuperación de 24 caracteres
-        </button>
-      </div>
-
-      {/* Preferencias */}
-      <div className="rounded-[26px] p-5 calendar-card-surface space-y-3.5">
-        <h3 className="text-[15px] font-bold" style={{ color: 'var(--text-primary)' }}>
-          Apariencia y preferencias
-        </h3>
-
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5 text-[14px]" style={{ color: 'var(--text-primary)' }}>
-            {settings.theme === 'dark' ? (
-              <Moon className="w-4 h-4 text-indigo-400" />
-            ) : (
-              <Sun className="w-4 h-4 text-amber-500" />
-            )}
-            Tema
-          </div>
-          <div className="grid grid-cols-2 p-0.5 rounded-xl" style={{ background: 'var(--bg-pill)' }}>
-            {(['dark', 'light'] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => onUpdateSettings({ theme: t })}
-                className={`px-3 py-1 rounded-[10px] text-[12px] font-semibold cursor-pointer ${
-                  settings.theme === t
-                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
-                    : 'text-[var(--text-secondary)]'
+          {/* Detalles técnicos plegables */}
+          <div style={{ borderColor: 'var(--border-subtle)' }}>
+            <button
+              type="button"
+              onClick={() => setTechDetailsOpen((v) => !v)}
+              className="w-full flex items-center justify-between px-4 py-3 text-[13px] font-medium cursor-pointer"
+              style={{ color: 'var(--text-secondary)' }}
+              aria-expanded={techDetailsOpen}
+            >
+              <span>Detalles técnicos</span>
+              <ChevronDown
+                className={`w-4 h-4 transition-transform duration-200 ${
+                  techDetailsOpen ? 'rotate-180' : ''
                 }`}
-              >
-                {t === 'dark' ? 'Oscuro' : 'Claro'}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 text-[14px]" style={{ color: 'var(--text-primary)' }}>
-            <Palette className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-            Color de acento
-          </div>
-          <div className="flex items-center gap-2">
-            {ACCENT_OPTIONS.map((opt) => {
-              const active = (settings.accentColor ?? 'emerald') === opt.id
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => {
-                    onUpdateSettings({ accentColor: opt.id })
-                    flash(`Color cambiado a ${opt.label}.`)
-                  }}
-                  title={opt.label}
-                  aria-label={`Color ${opt.label}`}
-                  aria-pressed={active}
-                  className={`w-6 h-6 rounded-full cursor-pointer transition-transform ${
-                    active ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-[var(--bg-card)]' : 'opacity-75 hover:opacity-100'
-                  }`}
-                  style={{ background: opt.hex }}
-                />
-              )
-            })}
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between">
-          <span className="text-[14px]" style={{ color: 'var(--text-primary)' }}>
-            Moneda principal
-          </span>
-          <select
-            value={settings.currency}
-            onChange={(e) => onUpdateSettings({ currency: e.target.value as CurrencyCode })}
-            className="px-3 py-1.5 rounded-xl text-[13px] font-semibold outline-none"
-            style={{ background: 'var(--bg-pill)', color: 'var(--text-primary)' }}
-          >
-            {(Object.keys(APP_CONFIG.currencies) as CurrencyCode[]).map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="flex items-center justify-between">
-          <span className="text-[14px]" style={{ color: 'var(--text-primary)' }}>
-            La semana inicia en
-          </span>
-          <div className="grid grid-cols-2 p-0.5 rounded-xl" style={{ background: 'var(--bg-pill)' }}>
-            {([1, 0] as const).map((wd) => (
-              <button
-                key={wd}
-                type="button"
-                onClick={() => onUpdateSettings({ weekStartsOn: wd })}
-                className={`px-3 py-1 rounded-[10px] text-[12px] font-semibold cursor-pointer ${
-                  settings.weekStartsOn === wd
-                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
-                    : 'text-[var(--text-secondary)]'
-                }`}
-              >
-                {wd === 1 ? 'Lunes' : 'Domingo'}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Presupuesto y Meta de ahorro */}
-      <div className="rounded-[26px] p-5 calendar-card-surface space-y-3">
-        <div className="flex items-center gap-2">
-          <Target className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-          <h3 className="text-[15px] font-bold" style={{ color: 'var(--text-primary)' }}>
-            Presupuesto y meta mensual
-          </h3>
-        </div>
-        <p className="text-[12px] leading-snug" style={{ color: 'var(--text-muted)' }}>
-          Se cifran dentro de tu bóveda E2EE. Deja en 0 para desactivar.
-        </p>
-
-        <div className="grid grid-cols-2 gap-2.5">
-          <div>
-            <label className="block text-[11.5px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-              Tope de egresos ({settings.currency})
-            </label>
-            <input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="50"
-              value={settings.monthlyBudget && settings.monthlyBudget > 0 ? settings.monthlyBudget : ''}
-              onChange={(e) => {
-                const raw = Number(e.target.value)
-                onUpdateSettings({ monthlyBudget: Number.isFinite(raw) && raw > 0 ? raw : 0 })
-              }}
-              placeholder="Ej. 10000"
-              className="w-full px-3 py-2 rounded-xl text-[13.5px] font-semibold tabular-nums outline-none focus:ring-2 focus:ring-emerald-500/40"
-              style={{
-                background: 'var(--bg-surface-elevated)',
-                border: '1px solid var(--border-subtle)',
-                color: 'var(--text-primary)',
-              }}
-            />
+              />
+            </button>
+            <AnimatePresence initial={false}>
+              {techDetailsOpen && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.18 }}
+                  className="overflow-hidden"
+                >
+                  <div
+                    className="mx-4 mb-3.5 grid grid-cols-2 gap-2.5 rounded-2xl p-3 text-[12px]"
+                    style={{ background: 'var(--bg-surface-elevated)' }}
+                  >
+                    <div>
+                      <div style={{ color: 'var(--text-muted)' }}>Cifrado</div>
+                      <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        AES-256-GCM
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ color: 'var(--text-muted)' }}>Derivación KDF</div>
+                      <div className="font-semibold tabular-nums" style={{ color: 'var(--text-primary)' }}>
+                        PBKDF2 · {Math.round(envelope.kdf_iterations / 1000)}k
+                      </div>
+                    </div>
+                    <div className="col-span-2 pt-1.5 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                      <div style={{ color: 'var(--text-muted)' }}>Huella criptográfica (SHA-256)</div>
+                      <div className="font-mono text-[11px] font-semibold mt-0.5 break-all" style={{ color: 'var(--accent)' }}>
+                        {fingerprint}
+                      </div>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
-          <div>
-            <label className="block text-[11.5px] font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
-              Meta de ahorro ({settings.currency})
-            </label>
-            <input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="50"
-              value={settings.monthlySavingsGoal && settings.monthlySavingsGoal > 0 ? settings.monthlySavingsGoal : ''}
-              onChange={(e) => {
-                const raw = Number(e.target.value)
-                onUpdateSettings({ monthlySavingsGoal: Number.isFinite(raw) && raw > 0 ? raw : 0 })
-              }}
-              placeholder="Ej. 4000"
-              className="w-full min-w-0 max-w-full px-3 py-2 rounded-xl text-[13.5px] font-semibold tabular-nums outline-none focus:ring-2 focus:ring-emerald-500/40"
-              style={{
-                background: 'var(--bg-surface-elevated)',
-                border: '1px solid var(--border-subtle)',
-                color: 'var(--text-primary)',
-              }}
-            />
-          </div>
-        </div>
-
-        <div className="pt-1">
-          <div className="flex items-center justify-between gap-2 mb-1">
-            <label className="text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-              ¿Desde cuándo inicia tu ahorro?
-            </label>
-            {settings.savingsStartDate && (
-              <button
-                type="button"
-                onClick={() => onUpdateSettings({ savingsStartDate: undefined })}
-                className="text-[10.5px] font-semibold cursor-pointer hover:underline"
-                style={{ color: 'var(--accent)' }}
-              >
-                Quitar fecha
-              </button>
-            )}
-          </div>
-          <input
-            type="date"
-            value={settings.savingsStartDate ?? ''}
-            onChange={(e) =>
-              onUpdateSettings({ savingsStartDate: e.target.value || undefined })
-            }
-            className="block w-full min-w-0 max-w-full h-[40px] appearance-none px-3 rounded-xl text-[13px] font-semibold outline-none focus:ring-2 focus:ring-emerald-500/40"
-            style={{
-              background: 'var(--bg-surface-elevated)',
-              border: '1px solid var(--border-subtle)',
-              color: 'var(--text-primary)',
+          {/* Regenerar llave uniforme */}
+          <button
+            type="button"
+            onClick={async () => {
+              try {
+                await onRegenerateRecovery()
+                flash('Nueva llave de recuperación generada.')
+              } catch (err) {
+                flash(
+                  err instanceof Error
+                    ? err.message
+                    : 'No se pudo regenerar la llave de recuperación.'
+                )
+              }
             }}
-          />
-          <p className="text-[10.5px] mt-1 leading-snug" style={{ color: 'var(--text-muted)' }}>
-            Si inicias a mitad o fin de mes (ej. el día 31), solo se contará esa quincena para tu meta de ese mes.
-          </p>
+            className="w-full flex items-center justify-between px-4 py-3 text-[13.5px] font-medium cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+            style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+          >
+            <span>Regenerar llave de recuperación</span>
+            <ChevronRight className="w-4 h-4 opacity-45 shrink-0" />
+          </button>
         </div>
-      </div>
+      </section>
 
-      {/* Recordatorios & Exportación */}
-      <div className="rounded-[26px] p-5 calendar-card-surface space-y-2.5">
-        <h3 className="text-[15px] font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
-          Recordatorios y respaldos
-        </h3>
+      {/* APARIENCIA */}
+      <section>
+        <div className="text-[10.5px] font-bold tracking-wider px-1 mb-1.5" style={{ color: 'var(--text-muted)' }}>
+          APARIENCIA
+        </div>
+        <div
+          className="rounded-[22px] overflow-hidden divide-y"
+          style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
+        >
+          <div className="flex items-center justify-between px-4 py-3" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="flex items-center gap-2.5 text-[13.5px] font-medium" style={{ color: 'var(--text-primary)' }}>
+              {settings.theme === 'dark' ? (
+                <Moon className="w-4 h-4 text-indigo-400" />
+              ) : (
+                <Sun className="w-4 h-4 text-amber-500" />
+              )}
+              Tema
+            </div>
+            <div className="grid grid-cols-2 p-0.5 rounded-xl" style={{ background: 'var(--bg-pill)' }}>
+              {(['dark', 'light'] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => onUpdateSettings({ theme: t })}
+                  className={`px-3 py-1 rounded-[10px] text-[12px] font-semibold cursor-pointer ${
+                    settings.theme === t
+                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
+                      : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  {t === 'dark' ? 'Oscuro' : 'Claro'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 px-4 py-3" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="flex items-center gap-2.5 text-[13.5px] font-medium" style={{ color: 'var(--text-primary)' }}>
+              <Palette className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+              Color de acento
+            </div>
+            <div className="flex items-center gap-2">
+              {ACCENT_OPTIONS.map((opt) => {
+                const active = (settings.accentColor ?? 'emerald') === opt.id
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      onUpdateSettings({ accentColor: opt.id })
+                      flash(`Color cambiado a ${opt.label}.`)
+                    }}
+                    title={opt.label}
+                    aria-label={`Color ${opt.label}`}
+                    aria-pressed={active}
+                    className={`w-6 h-6 rounded-full cursor-pointer transition-transform ${
+                      active ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-[var(--bg-surface)]' : 'opacity-75 hover:opacity-100'
+                    }`}
+                    style={{ background: opt.hex }}
+                  />
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between px-4 py-3" style={{ borderColor: 'var(--border-subtle)' }}>
+            <span className="text-[13.5px] font-medium" style={{ color: 'var(--text-primary)' }}>
+              Moneda principal
+            </span>
+            <select
+              value={settings.currency}
+              onChange={(e) => onUpdateSettings({ currency: e.target.value as CurrencyCode })}
+              className="px-3 py-1.5 rounded-xl text-[13px] font-semibold outline-none"
+              style={{ background: 'var(--bg-pill)', color: 'var(--text-primary)' }}
+            >
+              {(Object.keys(APP_CONFIG.currencies) as CurrencyCode[]).map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex items-center justify-between px-4 py-3" style={{ borderColor: 'var(--border-subtle)' }}>
+            <span className="text-[13.5px] font-medium" style={{ color: 'var(--text-primary)' }}>
+              La semana inicia en
+            </span>
+            <div className="grid grid-cols-2 p-0.5 rounded-xl" style={{ background: 'var(--bg-pill)' }}>
+              {([1, 0] as const).map((wd) => (
+                <button
+                  key={wd}
+                  type="button"
+                  onClick={() => onUpdateSettings({ weekStartsOn: wd })}
+                  className={`px-3 py-1 rounded-[10px] text-[12px] font-semibold cursor-pointer ${
+                    settings.weekStartsOn === wd
+                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
+                      : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  {wd === 1 ? 'Lunes' : 'Domingo'}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* METAS */}
+      <section>
+        <div className="text-[10.5px] font-bold tracking-wider px-1 mb-1.5" style={{ color: 'var(--text-muted)' }}>
+          METAS
+        </div>
+        <div
+          className="rounded-[22px] p-4 space-y-3"
+          style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Target className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+              <h3 className="text-[14.5px] font-bold" style={{ color: 'var(--text-primary)' }}>
+                Presupuesto y ahorro
+              </h3>
+            </div>
+            <span className="text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+              0 = desactivado
+            </span>
+          </div>
+
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2.5">
+            <div className="min-w-0">
+              <label className="block text-[11.5px] font-medium mb-1 truncate" style={{ color: 'var(--text-secondary)' }}>
+                Tope egresos ({settings.currency})
+              </label>
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="50"
+                value={settings.monthlyBudget && settings.monthlyBudget > 0 ? settings.monthlyBudget : ''}
+                onChange={(e) => {
+                  const raw = Number(e.target.value)
+                  onUpdateSettings({ monthlyBudget: Number.isFinite(raw) && raw > 0 ? raw : 0 })
+                }}
+                placeholder="Ej. 10000"
+                className="w-full min-w-0 max-w-full h-[42px] px-3 rounded-xl text-[13.5px] font-semibold tabular-nums outline-none"
+                style={{
+                  background: 'var(--bg-surface-elevated)',
+                  border: '1px solid var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+            </div>
+
+            <div className="min-w-0">
+              <label className="block text-[11.5px] font-medium mb-1 truncate" style={{ color: 'var(--text-secondary)' }}>
+                Meta ahorro ({settings.currency})
+              </label>
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="50"
+                value={settings.monthlySavingsGoal && settings.monthlySavingsGoal > 0 ? settings.monthlySavingsGoal : ''}
+                onChange={(e) => {
+                  const raw = Number(e.target.value)
+                  onUpdateSettings({ monthlySavingsGoal: Number.isFinite(raw) && raw > 0 ? raw : 0 })
+                }}
+                placeholder="Ej. 4000"
+                className="w-full min-w-0 max-w-full h-[42px] px-3 rounded-xl text-[13.5px] font-semibold tabular-nums outline-none"
+                style={{
+                  background: 'var(--bg-surface-elevated)',
+                  border: '1px solid var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="pt-1">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label className="text-[11.5px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                ¿Desde cuándo inicia tu ahorro?
+              </label>
+              {settings.savingsStartDate && (
+                <button
+                  type="button"
+                  onClick={() => onUpdateSettings({ savingsStartDate: undefined })}
+                  className="text-[10.5px] font-semibold cursor-pointer hover:underline"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  Quitar fecha
+                </button>
+              )}
+            </div>
+            <input
+              type="date"
+              value={settings.savingsStartDate ?? ''}
+              onChange={(e) =>
+                onUpdateSettings({ savingsStartDate: e.target.value || undefined })
+              }
+              className="block w-full min-w-0 max-w-full h-[42px] appearance-none px-3 rounded-xl text-[13px] font-semibold outline-none"
+              style={{
+                background: 'var(--bg-surface-elevated)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--text-primary)',
+              }}
+            />
+            <p className="text-[10.5px] mt-1 leading-snug" style={{ color: 'var(--text-muted)' }}>
+              Si inicias a mitad o fin de mes (ej. día 31), solo contará esa quincena para tu meta.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* RECORDATORIOS Y RESPALDOS */}
+      <section>
+        <div className="text-[10.5px] font-bold tracking-wider px-1 mb-1.5" style={{ color: 'var(--text-muted)' }}>
+          RECORDATORIOS Y RESPALDOS
+        </div>
+        <div
+          className="rounded-[22px] p-4 space-y-2.5"
+          style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
+        >
 
         <button
           type="button"
@@ -606,7 +674,8 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
             <input type="file" accept="application/json" onChange={handleFileImport} className="hidden" />
           </label>
         </div>
-      </div>
+        </div>
+      </section>
 
       {/* Guía PWA iPhone / Android + Supabase */}
       <div className="rounded-[26px] p-5 calendar-card-surface space-y-2.5 text-[12.5px] leading-relaxed">

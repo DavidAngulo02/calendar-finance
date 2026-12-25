@@ -152,7 +152,13 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
             )}
 
             {occurrences.length > 0 && (
-              <div className="space-y-2 max-h-[48vh] overflow-y-auto mb-4 pr-0.5">
+              <div
+                className="max-h-[48vh] overflow-y-auto mb-4 rounded-[20px] divide-y"
+                style={{
+                  background: 'var(--bg-surface-elevated)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
                 {occurrences.map((occ) => {
                   const rowKey = `${occ.entry.id}-${occ.dateStr}`
                   const isIncome = occ.entry.kind === 'income'
@@ -167,12 +173,10 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
                   return (
                     <div
                       key={rowKey}
-                      className="rounded-2xl p-3 space-y-2.5"
+                      className="p-3 space-y-2.5"
                       style={{
-                        background: 'var(--bg-surface-elevated)',
-                        border: isEditingThis
-                          ? '1px solid var(--accent)'
-                          : '1px solid var(--border-subtle)',
+                        borderColor: 'var(--border-subtle)',
+                        background: isEditingThis ? 'var(--bg-surface)' : undefined,
                       }}
                     >
                       <div className="flex items-center gap-3">

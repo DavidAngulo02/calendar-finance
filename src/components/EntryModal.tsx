@@ -654,9 +654,10 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                           onClick={() => setCycle('once')}
                           className={`px-2.5 py-1 rounded-lg text-[11.5px] font-semibold cursor-pointer transition-colors ${
                             cycle === 'once'
-                              ? 'bg-emerald-500 text-zinc-950 shadow-sm'
+                              ? 'text-zinc-950 shadow-sm'
                               : 'text-[var(--text-secondary)]'
                           }`}
+                          style={cycle === 'once' ? { background: 'var(--accent-solid)' } : undefined}
                         >
                           Único
                         </button>
@@ -673,11 +674,12 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                     >
                       <div className="flex items-start gap-2.5 min-w-0">
                         <span
-                          className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
+                          className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 transition-colors"
+                          style={
                             addToSavings
-                              ? 'bg-emerald-500/20 text-emerald-400'
-                              : 'bg-[var(--bg-pill)] text-[var(--text-muted)]'
-                          }`}
+                              ? { background: 'var(--accent-soft)', color: 'var(--accent)' }
+                              : { background: 'var(--bg-pill)', color: 'var(--text-muted)' }
+                          }
                         >
                           <PiggyBank className="w-4 h-4" />
                         </span>
@@ -692,8 +694,9 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                       </div>
                       <span
                         className={`w-10 h-6 rounded-full p-0.5 shrink-0 transition-colors flex items-center ${
-                          addToSavings ? 'bg-emerald-500 justify-end' : 'bg-black/20 dark:bg-white/15 justify-start'
+                          addToSavings ? 'justify-end' : 'bg-black/20 dark:bg-white/15 justify-start'
                         }`}
+                        style={addToSavings ? { background: 'var(--accent-solid)' } : undefined}
                       >
                         <span className="w-5 h-5 rounded-full bg-white shadow-sm" />
                       </span>
