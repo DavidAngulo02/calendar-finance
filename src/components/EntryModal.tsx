@@ -60,6 +60,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   const [paymentMethod, setPaymentMethod] = useState('')
   const [notes, setNotes] = useState('')
   const [addToSavings, setAddToSavings] = useState(false)
+  const [markAsPaid, setMarkAsPaid] = useState(false)
   const [active, setActive] = useState(true)
   const [iconQuery, setIconQuery] = useState('')
   const [customEmoji, setCustomEmoji] = useState('')
@@ -88,6 +89,11 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       setPaymentMethod(initialEntry.paymentMethod ?? '')
       setNotes(initialEntry.notes)
       setAddToSavings(Boolean(initialEntry.addToSavings))
+      setMarkAsPaid(
+        initialEntry.cycle === 'once'
+          ? initialEntry.paidDates.includes(initialEntry.startDate)
+          : false
+      )
       setActive(initialEntry.active)
     } else {
       setKind(defaultKind)
@@ -107,15 +113,17 @@ export const EntryModal: React.FC<EntryModalProps> = ({
         setColor('#1DB954')
         setCategory('Streaming')
       }
+      const nextDate = defaultDateStr || toDateStr(new Date())
       setTitle('')
       setAmount('')
       setCurrency(defaultCurrency)
       setCycle('monthly')
-      setStartDate(defaultDateStr || toDateStr(new Date()))
+      setStartDate(nextDate)
       setReminderDaysBefore(defaultReminderDays)
       setPaymentMethod('')
       setNotes('')
       setAddToSavings(false)
+      setMarkAsPaid(nextDate <= toDateStr(new Date()))
       setActive(true)
     }
   }, [open, initialEntry, defaultDateStr, defaultKind, defaultCurrency, defaultReminderDays])
@@ -202,6 +210,14 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     }
 
     const now = new Date().toISOString()
+    const basePaidDates = initialEntry?.paidDates ?? []
+    const nextPaidDates =
+      cycle === 'once'
+        ? markAsPaid
+          ? Array.from(new Set([...basePaidDates, startDate]))
+          : basePaidDates.filter((d) => d !== startDate)
+        : basePaidDates
+
     const entry: SubscriptionEntry = {
       id: initialEntry?.id ?? crypto.randomUUID(),
       title: cleanTitle,
@@ -217,7 +233,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       category,
       paymentMethod: paymentMethod.trim() || undefined,
       notes: notes.trim(),
-      paidDates: initialEntry?.paidDates ?? [],
+      paidDates: nextPaidDates,
       paymentHistory: initialEntry?.paymentHistory ?? {},
       ...(kind === 'income' ? { addToSavings } : {}),
       active,
@@ -602,7 +618,13 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                     </label>
                     <select
                       value={cycle}
-                      onChange={(e) => setCycle(e.target.value as BillingCycle)}
+                      onChange={(e) => {
+                        const nextCycle = e.target.value as BillingCycle
+                        setCycle(nextCycle)
+                        if (nextCycle === 'once' && !initialEntry) {
+                          setMarkAsPaid(startDate <= toDateStr(new Date()))
+                        }
+                      }}
                       className="block w-full min-w-0 max-w-full h-[44px] px-3 rounded-2xl text-[13.5px] font-medium outline-none"
                       style={{
                         background: 'var(--bg-surface-elevated)',
@@ -618,6 +640,42 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                     </select>
                   </div>
                 </div>
+
+                {/* Toggle para gastos/ingresos únicos ya realizados */}
+                {cycle === 'once' && (
+                  <button
+                    type="button"
+                    onClick={() => setMarkAsPaid((v) => !v)}
+                    role="switch"
+                    aria-checked={markAsPaid}
+                    className="w-full rounded-2xl p-3 flex items-center justify-between gap-3 text-left cursor-pointer"
+                    style={{
+                      background: 'var(--bg-surface-elevated)',
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[12.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        {isIncome ? '¿Ya lo recibiste?' : '¿Ya lo pagaste?'}
+                      </div>
+                      <div className="text-[11px] leading-snug" style={{ color: 'var(--text-muted)' }}>
+                        {isIncome
+                          ? 'Si ya te cayó, no aparecerá como pendiente.'
+                          : 'Si ya hiciste este gasto (ayer u hoy), no aparecerá como vencido ni se descontará otra vez.'}
+                      </div>
+                    </div>
+                    <span
+                      className={`w-11 h-6 rounded-full p-0.5 flex items-center shrink-0 transition-colors ${
+                        markAsPaid ? 'justify-end' : 'justify-start'
+                      }`}
+                      style={{
+                        background: markAsPaid ? 'var(--accent-solid)' : 'var(--bg-pill)',
+                      }}
+                    >
+                      <span className="w-5 h-5 rounded-full bg-white shadow-sm" />
+                    </span>
+                  </button>
+                )}
 
                 {/* Opciones rápidas para ingresos: único y ahorro directo */}
                 {isIncome && (

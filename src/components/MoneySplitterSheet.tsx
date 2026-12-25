@@ -33,7 +33,12 @@ interface MoneySplitterSheetProps {
   monthlySavingsGoal?: number
   onSaveBalance: (balance: number | undefined) => void
   onMarkSelectedPaid: (items: OccurrenceItem[], totalAmount: number) => Promise<void>
+  onMarkAlreadyPaid?: (item: OccurrenceItem) => Promise<void> | void
   onApplySavingsGoal?: (monthlyGoal: number) => void
+}
+
+function isPastOnce(item: OccurrenceItem): boolean {
+  return item.entry.cycle === 'once' && item.isPast && !item.isToday
 }
 
 function occKey(item: OccurrenceItem): string {
@@ -57,6 +62,7 @@ export const MoneySplitterSheet: React.FC<MoneySplitterSheetProps> = ({
   monthlySavingsGoal = 0,
   onSaveBalance,
   onMarkSelectedPaid,
+  onMarkAlreadyPaid,
   onApplySavingsGoal,
 }) => {
   const [balanceInput, setBalanceInput] = useState<string>(
@@ -66,11 +72,12 @@ export const MoneySplitterSheet: React.FC<MoneySplitterSheetProps> = ({
   const [activeStrategyId, setActiveStrategyId] = useState<MoneyStrategyId>('balanced')
   const [applyingPaid, setApplyingPaid] = useState(false)
 
-  // Al abrir el sheet, sincronizamos el saldo guardado y preseleccionamos los pagos pendientes
+  // Al abrir el sheet, sincronizamos el saldo guardado y preseleccionamos solo pendientes reales
+  // (no auto-marcamos gastos únicos de fechas pasadas para evitar descontarlos dos veces)
   useEffect(() => {
     if (!open) return
     setBalanceInput(savedBalance && savedBalance > 0 ? String(savedBalance) : '')
-    setSelectedKeys(new Set(pendingOutflows.map(occKey)))
+    setSelectedKeys(new Set(pendingOutflows.filter((o) => !isPastOnce(o)).map(occKey)))
     setActiveStrategyId(lifestyleBudget ? 'lifestyle' : 'balanced')
   }, [open, savedBalance, pendingOutflows.length, lifestyleBudget])
 
@@ -367,73 +374,98 @@ export const MoneySplitterSheet: React.FC<MoneySplitterSheetProps> = ({
                       const key = occKey(occ)
                       const checked = selectedKeys.has(key)
                       const amount = recurrenceEngine.getOccurrenceAmount(occ)
+                      const pastOnce = isPastOnce(occ)
                       return (
-                        <button
+                        <div
                           key={key}
-                          type="button"
-                          onClick={() => toggleItem(key)}
-                          className="w-full flex items-center gap-3 px-3 py-2.5 text-left cursor-pointer active:opacity-80 transition-opacity"
+                          className="w-full flex items-center gap-3 px-3 py-2.5"
                           style={{ borderColor: 'var(--border-subtle)' }}
                         >
-                          <span
-                            className="w-5 h-5 rounded-md flex items-center justify-center shrink-0 transition-colors border"
-                            style={
-                              checked
-                                ? {
-                                    background: 'var(--accent-solid)',
-                                    borderColor: 'var(--accent-solid)',
-                                    color: '#090a0d',
-                                  }
-                                : {
-                                    background: 'transparent',
-                                    borderColor: 'var(--border-strong)',
-                                  }
-                            }
+                          <button
+                            type="button"
+                            onClick={() => toggleItem(key)}
+                            className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer active:opacity-80 transition-opacity"
                           >
-                            {checked && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
-                          </span>
+                            <span
+                              className="w-5 h-5 rounded-md flex items-center justify-center shrink-0 transition-colors border"
+                              style={
+                                checked
+                                  ? {
+                                      background: 'var(--accent-solid)',
+                                      borderColor: 'var(--accent-solid)',
+                                      color: '#090a0d',
+                                    }
+                                  : {
+                                      background: 'transparent',
+                                      borderColor: 'var(--border-strong)',
+                                    }
+                              }
+                            >
+                              {checked && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
+                            </span>
 
-                          <EntryIcon
-                            iconType={occ.entry.iconType}
-                            iconKey={occ.entry.iconKey}
-                            color={occ.entry.color}
-                            size="sm"
-                          />
+                            <EntryIcon
+                              iconType={occ.entry.iconType}
+                              iconKey={occ.entry.iconKey}
+                              color={occ.entry.color}
+                              size="sm"
+                            />
 
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <span
-                                className="text-[13.5px] font-semibold truncate"
-                                style={{ color: 'var(--text-primary)' }}
-                              >
-                                {occ.entry.title}
-                              </span>
-                              {occ.isToday && (
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-1.5 min-w-0">
                                 <span
-                                  className="px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0"
-                                  style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                                  className="text-[13.5px] font-semibold truncate"
+                                  style={{ color: 'var(--text-primary)' }}
                                 >
-                                  Hoy
+                                  {occ.entry.title}
                                 </span>
-                              )}
-                              {occ.isPast && !occ.isToday && (
-                                <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/15 text-amber-500 shrink-0">
-                                  Vencido
-                                </span>
-                              )}
+                                {occ.isToday && (
+                                  <span
+                                    className="px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0"
+                                    style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                                  >
+                                    Hoy
+                                  </span>
+                                )}
+                                {pastOnce && (
+                                  <span
+                                    className="px-1.5 py-0.5 rounded-full text-[9px] font-semibold shrink-0"
+                                    style={{ background: 'var(--bg-pill)', color: 'var(--text-secondary)' }}
+                                  >
+                                    Único
+                                  </span>
+                                )}
+                                {occ.isPast && !occ.isToday && !pastOnce && (
+                                  <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/15 text-amber-500 shrink-0">
+                                    Vencido
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                                {shortDate(occ.date)} · {pastOnce ? 'No se descuenta si ya pagaste' : occ.entry.category}
+                              </div>
                             </div>
-                            <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                              {shortDate(occ.date)} · {occ.entry.category}
-                            </div>
-                          </div>
+                          </button>
 
-                          <div
-                            className="text-[13.5px] font-bold tabular-nums shrink-0"
-                            style={{ color: checked ? 'var(--text-primary)' : 'var(--text-muted)' }}
-                          >
-                            {formatMoney(amount)}
+                          <div className="flex flex-col items-end gap-1 shrink-0">
+                            <div
+                              className="text-[13.5px] font-bold tabular-nums"
+                              style={{ color: checked ? 'var(--text-primary)' : 'var(--text-muted)' }}
+                            >
+                              {formatMoney(amount)}
+                            </div>
+                            {pastOnce && onMarkAlreadyPaid && (
+                              <button
+                                type="button"
+                                onClick={() => onMarkAlreadyPaid(occ)}
+                                className="px-2 py-0.5 rounded-full text-[10px] font-semibold cursor-pointer hover:opacity-85 transition-opacity"
+                                style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                              >
+                                Ya lo pagué
+                              </button>
+                            )}
                           </div>
-                        </button>
+                        </div>
                       )
                     })}
                   </div>

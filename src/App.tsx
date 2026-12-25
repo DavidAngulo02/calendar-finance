@@ -1134,6 +1134,7 @@ export function App() {
         monthlySavingsGoal={settings.monthlySavingsGoal ?? 0}
         onSaveBalance={handleSaveBalance}
         onMarkSelectedPaid={handleMarkSplitterPaid}
+        onMarkAlreadyPaid={(occ) => handleTogglePaid(occ.entry.id, occ.dateStr)}
         onApplySavingsGoal={(monthlySavingsGoal) => {
           updateSettings({ monthlySavingsGoal })
           showToast(
