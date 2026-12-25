@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion, useDragControls } from 'framer-motion'
-import { Bell, ChevronDown, Copy, Search, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import { Bell, ChevronDown, Copy, PiggyBank, Search, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import type {
   BillingCycle,
   CurrencyCode,
@@ -59,6 +59,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   const [category, setCategory] = useState<string>(defaultKind === 'income' ? 'Salario' : 'Streaming')
   const [paymentMethod, setPaymentMethod] = useState('')
   const [notes, setNotes] = useState('')
+  const [addToSavings, setAddToSavings] = useState(false)
   const [active, setActive] = useState(true)
   const [iconQuery, setIconQuery] = useState('')
   const [customEmoji, setCustomEmoji] = useState('')
@@ -86,6 +87,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       setCategory(initialEntry.category)
       setPaymentMethod(initialEntry.paymentMethod ?? '')
       setNotes(initialEntry.notes)
+      setAddToSavings(Boolean(initialEntry.addToSavings))
       setActive(initialEntry.active)
     } else {
       setKind(defaultKind)
@@ -113,6 +115,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       setReminderDaysBefore(defaultReminderDays)
       setPaymentMethod('')
       setNotes('')
+      setAddToSavings(false)
       setActive(true)
     }
   }, [open, initialEntry, defaultDateStr, defaultKind, defaultCurrency, defaultReminderDays])
@@ -216,6 +219,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       notes: notes.trim(),
       paidDates: initialEntry?.paidDates ?? [],
       paymentHistory: initialEntry?.paymentHistory ?? {},
+      ...(kind === 'income' ? { addToSavings } : {}),
       active,
       createdAt: initialEntry?.createdAt ?? now,
       updatedAt: now,
@@ -608,12 +612,94 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                     >
                       {(Object.keys(CYCLE_LABELS) as BillingCycle[]).map((c) => (
                         <option key={c} value={c}>
-                          {CYCLE_LABELS[c]}
+                          {isIncome && c === 'once' ? 'Ingreso único' : CYCLE_LABELS[c]}
                         </option>
                       ))}
                     </select>
                   </div>
                 </div>
+
+                {/* Opciones rápidas para ingresos: único y ahorro directo */}
+                {isIncome && (
+                  <div
+                    className="rounded-2xl p-3 space-y-2.5"
+                    style={{
+                      background: 'var(--bg-surface-elevated)',
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
+                        ¿Es ingreso único?
+                      </span>
+                      <div
+                        className="inline-flex items-center p-0.5 rounded-xl gap-0.5"
+                        style={{ background: 'var(--bg-pill)' }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (cycle === 'once') setCycle('biweekly')
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[11.5px] font-semibold cursor-pointer transition-colors ${
+                            cycle !== 'once'
+                              ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
+                              : 'text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          Recurrente
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCycle('once')}
+                          className={`px-2.5 py-1 rounded-lg text-[11.5px] font-semibold cursor-pointer transition-colors ${
+                            cycle === 'once'
+                              ? 'bg-emerald-500 text-zinc-950 shadow-sm'
+                              : 'text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          Único
+                        </button>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setAddToSavings((v) => !v)}
+                      role="switch"
+                      aria-checked={addToSavings}
+                      className="w-full flex items-center justify-between gap-3 pt-2 border-t text-left cursor-pointer"
+                      style={{ borderColor: 'var(--border-subtle)' }}
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span
+                          className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
+                            addToSavings
+                              ? 'bg-emerald-500/20 text-emerald-400'
+                              : 'bg-[var(--bg-pill)] text-[var(--text-muted)]'
+                          }`}
+                        >
+                          <PiggyBank className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                            Sumar directo al ahorro
+                          </div>
+                          <div className="text-[11px] leading-snug" style={{ color: 'var(--text-muted)' }}>
+                            Se aparta como extra para tu ahorro y no infla tu dinero para vivir.
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className={`w-10 h-6 rounded-full p-0.5 shrink-0 transition-colors flex items-center ${
+                          addToSavings ? 'bg-emerald-500 justify-end' : 'bg-black/20 dark:bg-white/15 justify-start'
+                        }`}
+                      >
+                        <span className="w-5 h-5 rounded-full bg-white shadow-sm" />
+                      </span>
+                    </button>
+                  </div>
+                )}
 
                 {/* Más opciones (colapsable) */}
                 <div

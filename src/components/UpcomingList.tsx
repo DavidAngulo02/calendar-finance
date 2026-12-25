@@ -250,7 +250,9 @@ export const UpcomingList: React.FC<UpcomingListProps> = ({
                             </span>
                             <span className="shrink-0" style={{ color: 'var(--text-muted)' }}>·</span>
                             <span className="truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                              {CYCLE_LABELS[occ.entry.cycle]}
+                              {isIncome && occ.entry.cycle === 'once'
+                                ? 'Ingreso único'
+                                : CYCLE_LABELS[occ.entry.cycle]}
                             </span>
                           </div>
                         </div>
@@ -275,7 +277,11 @@ export const UpcomingList: React.FC<UpcomingListProps> = ({
                               className="inline-block text-[10px] font-semibold leading-tight mt-0.5 px-1.5 py-0.5 rounded-full"
                               style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
                             >
-                              Ajustado
+                              {isIncome && occ.entry.addToSavings ? 'Ajustado · Ahorro' : 'Ajustado'}
+                            </span>
+                          ) : isIncome && occ.entry.addToSavings ? (
+                            <span className="inline-block text-[10px] font-semibold leading-tight mt-0.5 px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400">
+                              → Ahorro
                             </span>
                           ) : (
                             occ.entry.cycle === 'biweekly' &&

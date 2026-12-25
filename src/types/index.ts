@@ -25,6 +25,7 @@ export interface SubscriptionEntry {
   paymentMethod?: string
   paidDates: string[] // array of YYYY-MM-DD occurrence dates marked as paid
   paymentHistory?: Record<string, number> // YYYY-MM-DD -> actual amount paid/received
+  addToSavings?: boolean // solo para ingresos: suma directo al ahorro del mes
   active: boolean
   createdAt: string
   updatedAt: string

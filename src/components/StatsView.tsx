@@ -373,6 +373,9 @@ export const StatsView: React.FC<StatsViewProps> = ({
           now.getMonth(),
           currMonthOccs
         )
+        const currExtraSavings = currMonthOccs
+          .filter((o) => o.entry.kind === 'income' && o.entry.addToSavings)
+          .reduce((s, o) => s + recurrenceEngine.getOccurrenceAmount(o), 0)
         const lifestyleTotal = lifestyleBudget
           ? Math.max(0, lifestyleBudget.groceries) +
             Math.max(0, lifestyleBudget.transport) +
@@ -434,10 +437,17 @@ export const StatsView: React.FC<StatsViewProps> = ({
             {monthlySavingsGoal > 0 && (
               <div className="space-y-1.5 pt-1 border-t first:border-t-0 first:pt-0" style={{ borderColor: 'var(--border-subtle)' }}>
                 {goalInfo.status === 'not_started' ? (
-                  <div className="text-[12px] py-1" style={{ color: 'var(--text-secondary)' }}>
-                    Tu ahorro inicia el{' '}
-                    <strong style={{ color: 'var(--text-primary)' }}>{goalInfo.startDateLabel}</strong>.
-                    Meta mensual configurada: <strong className="tabular-nums">{formatMoney(monthlySavingsGoal, currency)}</strong>.
+                  <div className="text-[12px] py-1 space-y-1" style={{ color: 'var(--text-secondary)' }}>
+                    <div>
+                      Tu ahorro inicia el{' '}
+                      <strong style={{ color: 'var(--text-primary)' }}>{goalInfo.startDateLabel}</strong>.
+                      Meta mensual configurada: <strong className="tabular-nums">{formatMoney(monthlySavingsGoal, currency)}</strong>.
+                    </div>
+                    {currExtraSavings > 0 && (
+                      <div className="text-emerald-400 font-semibold tabular-nums">
+                        Ingresos marcados directo al ahorro: +{formatMoney(currExtraSavings, currency)}
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <>
@@ -479,6 +489,11 @@ export const StatsView: React.FC<StatsViewProps> = ({
                           : `Faltan ${formatMoney(effectiveGoal - savingsActual, currency)}`}
                       </span>
                     </div>
+                    {currExtraSavings > 0 && (
+                      <div className="text-[11px] font-semibold text-emerald-400 tabular-nums">
+                        Incluye +{formatMoney(currExtraSavings, currency)} de ingresos directos al ahorro
+                      </div>
+                    )}
                   </>
                 )}
               </div>

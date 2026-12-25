@@ -28,6 +28,7 @@ export class SubscriptionModel implements SubscriptionEntry {
   public readonly paymentMethod?: string
   public readonly paidDates: string[]
   public readonly paymentHistory: Record<string, number>
+  public readonly addToSavings?: boolean
   public readonly active: boolean
   public readonly createdAt: string
   public readonly updatedAt: string
@@ -54,6 +55,7 @@ export class SubscriptionModel implements SubscriptionEntry {
     this.paymentMethod = data.paymentMethod?.trim() || undefined
     this.paidDates = Array.isArray(data.paidDates) ? [...data.paidDates] : []
     this.paymentHistory = data.paymentHistory ? { ...data.paymentHistory } : {}
+    this.addToSavings = data.kind === 'income' ? Boolean(data.addToSavings) : undefined
     this.active = Boolean(data.active)
     const now = new Date().toISOString()
     this.createdAt = data.createdAt || now
@@ -163,6 +165,7 @@ export class SubscriptionModel implements SubscriptionEntry {
       paymentMethod: this.paymentMethod,
       paidDates: [...this.paidDates],
       paymentHistory: { ...this.paymentHistory },
+      ...(this.kind === 'income' ? { addToSavings: Boolean(this.addToSavings) } : {}),
       active: this.active,
       createdAt: this.createdAt,
       updatedAt: this.updatedAt,

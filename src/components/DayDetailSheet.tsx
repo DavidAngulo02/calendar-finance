@@ -191,7 +191,11 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
                           </div>
                           <div className="text-[12px] truncate" style={{ color: 'var(--text-secondary)' }}>
                             {isIncome ? 'Ingreso · ' : ''}
-                            {CYCLE_LABELS[occ.entry.cycle]} · {occ.entry.category}
+                            {isIncome && occ.entry.cycle === 'once'
+                              ? 'Ingreso único'
+                              : CYCLE_LABELS[occ.entry.cycle]}{' '}
+                            · {occ.entry.category}
+                            {isIncome && occ.entry.addToSavings ? ' · → Ahorro' : ''}
                           </div>
                           {hasCustomAmount && (
                             <div className="text-[10.5px] font-semibold mt-0.5 tabular-nums" style={{ color: 'var(--accent)' }}>

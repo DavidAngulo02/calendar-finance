@@ -285,6 +285,14 @@ export function App() {
 
   const monthBalance = monthIncomeTotal - monthTotal
 
+  const monthExtraSavings = useMemo(
+    () =>
+      monthOccurrences
+        .filter((o) => o.entry.kind === 'income' && o.entry.addToSavings)
+        .reduce((s, o) => s + recurrenceEngine.getOccurrenceAmount(o), 0),
+    [monthOccurrences]
+  )
+
   const filteredMonthOccurrences = useMemo(() => {
     if (calendarFilter === 'income') return monthOccurrences.filter((o) => o.entry.kind === 'income')
     if (calendarFilter === 'outflows') return monthOccurrences.filter((o) => o.entry.kind !== 'income')
@@ -522,8 +530,8 @@ export function App() {
                   </div>
                 )}
 
-                {((settings.monthlyBudget ?? 0) > 0 || ((settings.monthlySavingsGoal ?? 0) > 0 && hasMonthIncome)) && (
-                  <div className="mt-3 mx-auto max-w-[260px] space-y-1.5">
+                {((settings.monthlyBudget ?? 0) > 0 || (((settings.monthlySavingsGoal ?? 0) > 0 || monthExtraSavings > 0) && hasMonthIncome)) && (
+                  <div className="mt-3 mx-auto max-w-[270px] space-y-1.5">
                     {(settings.monthlyBudget ?? 0) > 0 && (() => {
                       const budget = settings.monthlyBudget ?? 0
                       const pct = Math.min(100, Math.max(0, (monthTotal / budget) * 100))
@@ -546,7 +554,7 @@ export function App() {
                         </div>
                       )
                     })()}
-                    {(settings.monthlySavingsGoal ?? 0) > 0 && hasMonthIncome && (() => {
+                    {((settings.monthlySavingsGoal ?? 0) > 0 || monthExtraSavings > 0) && hasMonthIncome && (() => {
                       const baseGoal = settings.monthlySavingsGoal ?? 0
                       const goalInfo = savingsPlannerService.computeMonthSavingsGoal(
                         baseGoal,
@@ -562,21 +570,49 @@ export function App() {
                           Math.max(0, settings.lifestyleBudget.treats)
                         : 0
 
+                      if (baseGoal <= 0 && monthExtraSavings > 0) {
+                        const availableToLive = monthBalance - monthExtraSavings
+                        return (
+                          <div
+                            className="flex items-center justify-between text-[10.5px] font-medium tabular-nums pt-0.5"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            <span className="text-emerald-400 font-semibold">
+                              Al ahorro: +{recurrenceEngine.formatMoney(monthExtraSavings, settings.currency)}
+                            </span>
+                            <span>
+                              Para vivir:{' '}
+                              <strong style={{ color: 'var(--text-primary)' }}>
+                                {recurrenceEngine.formatMoney(availableToLive, settings.currency)}
+                              </strong>
+                            </span>
+                          </div>
+                        )
+                      }
+
                       if (goalInfo.status === 'not_started') {
                         return (
-                          <div className="pt-0.5 text-center text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                            Ahorro inicia el{' '}
-                            <strong style={{ color: 'var(--text-secondary)' }}>{goalInfo.startDateLabel}</strong>
-                            {' · '}Meta mensual {recurrenceEngine.formatMoney(baseGoal, settings.currency)}
+                          <div className="pt-0.5 text-center text-[11px] font-medium space-y-0.5" style={{ color: 'var(--text-muted)' }}>
+                            <div>
+                              Ahorro inicia el{' '}
+                              <strong style={{ color: 'var(--text-secondary)' }}>{goalInfo.startDateLabel}</strong>
+                              {' · '}Meta mensual {recurrenceEngine.formatMoney(baseGoal, settings.currency)}
+                            </div>
+                            {monthExtraSavings > 0 && (
+                              <div className="text-emerald-400 font-semibold tabular-nums">
+                                Extra directo al ahorro: +{recurrenceEngine.formatMoney(monthExtraSavings, settings.currency)}
+                              </div>
+                            )}
                           </div>
                         )
                       }
 
                       const effectiveGoal = goalInfo.effectiveGoal
+                      const totalReserved = effectiveGoal + monthExtraSavings
                       const realSavings = lifestyleTotal > 0 ? monthBalance - lifestyleTotal : monthBalance
                       const pct = effectiveGoal > 0 ? Math.min(100, Math.max(0, (realSavings / effectiveGoal) * 100)) : 0
                       const rawPct = effectiveGoal > 0 ? Math.max(0, Math.round((realSavings / effectiveGoal) * 100)) : 0
-                      const availableToLive = monthBalance - effectiveGoal
+                      const availableToLive = monthBalance - totalReserved
                       const isPartial = goalInfo.status === 'partial'
 
                       return (
@@ -606,7 +642,14 @@ export function App() {
                             className="flex items-center justify-between text-[10.5px] font-medium tabular-nums pt-0.5"
                             style={{ color: 'var(--text-secondary)' }}
                           >
-                            <span>Apartado: {recurrenceEngine.formatMoney(effectiveGoal, settings.currency)}</span>
+                            <span>
+                              Apartado: {recurrenceEngine.formatMoney(totalReserved, settings.currency)}
+                              {monthExtraSavings > 0 && (
+                                <span className="text-emerald-400 ml-1">
+                                  (+{recurrenceEngine.formatMoney(monthExtraSavings, settings.currency)})
+                                </span>
+                              )}
+                            </span>
                             <span>
                               Para vivir:{' '}
                               <strong className={availableToLive < 0 ? 'text-rose-400' : ''} style={availableToLive >= 0 ? { color: 'var(--text-primary)' } : undefined}>
