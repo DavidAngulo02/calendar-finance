@@ -14,6 +14,7 @@ import { AllEntriesView } from './components/AllEntriesView'
 import { StatsView } from './components/StatsView'
 import { VaultSettingsView } from './components/VaultSettingsView'
 import { UndoToast, type UndoToastState } from './components/UndoToast'
+import { InfoTip } from './components/InfoTip'
 
 export function App() {
   const {
@@ -512,8 +513,17 @@ export function App() {
                   {hasMonthIncome && monthBalance > 0 ? '+' : ''}
                   <AnimatedCounter value={heroAmount} currency={settings.currency} />
                 </div>
-                <p className="text-[13px] font-medium mt-2 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                  {heroSubtitle}
+                <p className="text-[13px] font-medium mt-2 tabular-nums inline-flex items-center justify-center gap-1" style={{ color: 'var(--text-secondary)' }}>
+                  <span>{heroSubtitle}</span>
+                  <InfoTip
+                    title={hasMonthIncome ? 'Balance del mes' : 'Total del mes'}
+                    description={
+                      hasMonthIncome
+                        ? 'Es lo que te queda después de tus suscripciones y gastos fijos registrados en el calendario.'
+                        : 'Suma de todas tus suscripciones y gastos programados para este mes.'
+                    }
+                    formula={hasMonthIncome ? 'Ingresos − Egresos fijos' : undefined}
+                  />
                 </p>
                 {hasMonthIncome && (
                   <div className="mt-2.5 flex items-center justify-center gap-2 text-[12px] font-semibold tabular-nums">
@@ -531,7 +541,7 @@ export function App() {
                 )}
 
                 {((settings.monthlyBudget ?? 0) > 0 || (((settings.monthlySavingsGoal ?? 0) > 0 || monthExtraSavings > 0) && hasMonthIncome)) && (
-                  <div className="mt-3 mx-auto max-w-[270px] space-y-1.5">
+                  <div className="mt-3 mx-auto max-w-[340px] space-y-1.5">
                     {(settings.monthlyBudget ?? 0) > 0 && (() => {
                       const budget = settings.monthlyBudget ?? 0
                       const pct = Math.min(100, Math.max(0, (monthTotal / budget) * 100))
@@ -540,7 +550,13 @@ export function App() {
                       return (
                         <div>
                           <div className="flex items-center justify-between text-[10.5px] font-semibold tabular-nums mb-1" style={{ color: 'var(--text-muted)' }}>
-                            <span>Presupuesto</span>
+                            <span className="inline-flex items-center gap-0.5">
+                              Presupuesto
+                              <InfoTip
+                                title="Presupuesto mensual"
+                                description="Es el límite máximo de egresos fijos que configuraste en Bóveda. Cambia a ámbar al llegar al 80% y a rojo si supera el 100%."
+                              />
+                            </span>
                             <span className={rawPct > 100 ? 'text-rose-400' : rawPct >= 80 ? 'text-amber-500' : ''}>
                               {rawPct}% · {recurrenceEngine.formatMoney(budget, settings.currency)}
                             </span>
@@ -577,14 +593,23 @@ export function App() {
                             className="flex items-center justify-between text-[10.5px] font-medium tabular-nums pt-0.5"
                             style={{ color: 'var(--text-secondary)' }}
                           >
-                            <span className="text-emerald-400 font-semibold">
+                            <span className="inline-flex items-center gap-0.5 text-emerald-400 font-semibold">
                               Al ahorro: +{recurrenceEngine.formatMoney(monthExtraSavings, settings.currency)}
+                              <InfoTip
+                                title="Directo al ahorro"
+                                description="Suma de ingresos que marcaste como «Sumar directo al ahorro» para que no inflen tu dinero para vivir."
+                              />
                             </span>
-                            <span>
+                            <span className="inline-flex items-center gap-0.5">
                               Para vivir:{' '}
                               <strong style={{ color: 'var(--text-primary)' }}>
                                 {recurrenceEngine.formatMoney(availableToLive, settings.currency)}
                               </strong>
+                              <InfoTip
+                                title="Para vivir"
+                                description="Dinero libre para tus gastos diarios (despensa, transporte, salidas y antojos) después de fijos y lo apartado al ahorro."
+                                formula="Balance − Apartado"
+                              />
                             </span>
                           </div>
                         )
@@ -593,10 +618,16 @@ export function App() {
                       if (goalInfo.status === 'not_started') {
                         return (
                           <div className="pt-0.5 text-center text-[11px] font-medium space-y-0.5" style={{ color: 'var(--text-muted)' }}>
-                            <div>
-                              Ahorro inicia el{' '}
-                              <strong style={{ color: 'var(--text-secondary)' }}>{goalInfo.startDateLabel}</strong>
-                              {' · '}Meta mensual {recurrenceEngine.formatMoney(baseGoal, settings.currency)}
+                            <div className="inline-flex items-center justify-center gap-1">
+                              <span>
+                                Ahorro inicia el{' '}
+                                <strong style={{ color: 'var(--text-secondary)' }}>{goalInfo.startDateLabel}</strong>
+                                {' · '}Meta mensual {recurrenceEngine.formatMoney(baseGoal, settings.currency)}
+                              </span>
+                              <InfoTip
+                                title="Inicio del ahorro"
+                                description="No te exigimos ahorrar este mes porque elegiste empezar después. Puedes cambiar la fecha en Stats o Bóveda."
+                              />
                             </div>
                             {monthExtraSavings > 0 && (
                               <div className="text-emerald-400 font-semibold tabular-nums">
@@ -619,12 +650,19 @@ export function App() {
                         <div className="space-y-1.5">
                           <div>
                             <div className="flex items-center justify-between gap-2 text-[10.5px] font-semibold tabular-nums mb-1" style={{ color: 'var(--text-muted)' }}>
-                              <span className="truncate">
-                                {isPartial && goalInfo.totalCount > 0
-                                  ? `Ahorro (${goalInfo.includedCount}/${goalInfo.totalCount} quinc. · ${goalInfo.startDateLabel})`
-                                  : isPartial
-                                    ? `Ahorro (desde ${goalInfo.startDateLabel})`
-                                    : 'Meta ahorro'}
+                              <span className="inline-flex items-center gap-0.5 truncate">
+                                <span className="truncate">
+                                  {isPartial && goalInfo.totalCount > 0
+                                    ? `Ahorro (${goalInfo.includedCount}/${goalInfo.totalCount} quinc. · ${goalInfo.startDateLabel})`
+                                    : isPartial
+                                      ? `Ahorro (desde ${goalInfo.startDateLabel})`
+                                      : 'Meta ahorro'}
+                                </span>
+                                <InfoTip
+                                  title="Meta de ahorro"
+                                  description="Porcentaje estimado que alcanzas este mes descontando tus gastos fijos y tu plan de estilo de vida. Si inicias a mitad de mes, se prorratea solo con las quincenas desde tu fecha de inicio."
+                                  formula={lifestyleTotal > 0 ? '(Balance − Estilo de vida) ÷ Meta' : 'Balance ÷ Meta'}
+                                />
                               </span>
                               <span className={`shrink-0 ${realSavings >= effectiveGoal ? 'text-emerald-400' : ''}`}>
                                 {rawPct}% · {recurrenceEngine.formatMoney(effectiveGoal, settings.currency)}
@@ -642,19 +680,29 @@ export function App() {
                             className="flex items-center justify-between text-[10.5px] font-medium tabular-nums pt-0.5"
                             style={{ color: 'var(--text-secondary)' }}
                           >
-                            <span>
+                            <span className="inline-flex items-center gap-0.5">
                               Apartado: {recurrenceEngine.formatMoney(totalReserved, settings.currency)}
                               {monthExtraSavings > 0 && (
-                                <span className="text-emerald-400 ml-1">
+                                <span className="text-emerald-400 ml-0.5">
                                   (+{recurrenceEngine.formatMoney(monthExtraSavings, settings.currency)})
                                 </span>
                               )}
+                              <InfoTip
+                                title="Apartado"
+                                description="Total que separas este mes para ahorrar: tu meta mensual (o proporcional) más cualquier ingreso marcado como «Sumar directo al ahorro»."
+                                formula="Meta del mes + Ingresos extra al ahorro"
+                              />
                             </span>
-                            <span>
+                            <span className="inline-flex items-center gap-0.5">
                               Para vivir:{' '}
                               <strong className={availableToLive < 0 ? 'text-rose-400' : ''} style={availableToLive >= 0 ? { color: 'var(--text-primary)' } : undefined}>
                                 {recurrenceEngine.formatMoney(availableToLive, settings.currency)}
                               </strong>
+                              <InfoTip
+                                title="Para vivir"
+                                description="Dinero libre para tus gastos del día a día (despensa, transporte, salidas y antojos) sin tocar tus fijos ni tu ahorro."
+                                formula="Balance − Apartado"
+                              />
                             </span>
                           </div>
                         </div>

@@ -21,6 +21,7 @@ import {
   recurrenceEngine,
   savingsPlannerService,
 } from '../core'
+import { InfoTip } from './InfoTip'
 
 interface SmartSavingsCardProps {
   entries: SubscriptionEntry[]
@@ -164,8 +165,13 @@ export const SmartSavingsCard: React.FC<SmartSavingsCardProps> = ({
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
-                  Ahorro seguro mensual
+                <div className="text-[11px] font-medium inline-flex items-center gap-1" style={{ color: 'var(--text-muted)' }}>
+                  <span>Ahorro seguro mensual</span>
+                  <InfoTip
+                    title="Ahorro seguro mensual"
+                    description="Cantidad realista que puedes apartar cada mes sin descuidar tus pagos fijos ni tu estilo de vida."
+                    formula="Ingresos − Fijos − Estilo de vida"
+                  />
                 </div>
                 <div className={`text-[24px] font-bold tabular-nums leading-tight ${statusTone}`}>
                   {plan.safeMonthlySavings > 0 ? '+' : ''}
@@ -202,7 +208,14 @@ export const SmartSavingsCard: React.FC<SmartSavingsCardProps> = ({
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>Gustos / sem</div>
+                  <div className="text-[10px] inline-flex items-center justify-center gap-0.5" style={{ color: 'var(--text-muted)' }}>
+                    <span>Gustos / sem</span>
+                    <InfoTip
+                      title="Gustos por semana"
+                      description="Presupuesto semanal libre para salir, ir al cine o darte un antojo sin salirte de tu plan."
+                      formula="(Salidas + Antojos) ÷ 4.33"
+                    />
+                  </div>
                   <div className="text-[12.5px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>
                     {formatMoney(plan.funWeeklyAllowance)}
                   </div>

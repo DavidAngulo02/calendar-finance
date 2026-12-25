@@ -17,6 +17,7 @@ import type { CurrencyCode, LifestyleBudget, SubscriptionEntry } from '../types'
 import { recurrenceEngine, savingsPlannerService, statsService } from '../core'
 import { EntryIcon } from './EntryIcon'
 import { SmartSavingsCard } from './SmartSavingsCard'
+import { InfoTip } from './InfoTip'
 
 interface StatsViewProps {
   entries: SubscriptionEntry[]
@@ -173,6 +174,10 @@ export const StatsView: React.FC<StatsViewProps> = ({
                   <TrendingDown className="w-4 h-4 text-rose-400" />
                 )}
                 Proyección acumulada (12 meses)
+                <InfoTip
+                  title="Proyección a 12 meses"
+                  description="Muestra cómo crecería tu balance neto acumulado si mantienes tus ingresos y gastos fijos actuales durante los próximos 12 meses (sin contar gastos variables no registrados)."
+                />
               </h3>
               <span
                 className={`text-[11.5px] font-semibold tabular-nums ${
@@ -522,6 +527,10 @@ export const StatsView: React.FC<StatsViewProps> = ({
           <h3 className="text-[14.5px] font-bold flex items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
             <GitCompareArrows className="w-4 h-4" style={{ color: 'var(--accent)' }} />
             Comparativa mensual
+            <InfoTip
+              title="Comparativa mensual"
+              description="Compara tus egresos y balance del mes actual contra el mes anterior usando tus montos reales ajustados cuando existan."
+            />
           </h3>
           <span className="text-[11px] font-medium capitalize" style={{ color: 'var(--text-muted)' }}>
             {stats.comparison.prevLabel} vs. {stats.comparison.currLabel}
