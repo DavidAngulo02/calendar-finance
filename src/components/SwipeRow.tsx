@@ -13,6 +13,7 @@ interface SwipeRowProps {
   children: React.ReactNode
   rightAction?: SwipeActionConfig // Shown when swiping right (positive X)
   leftAction?: SwipeActionConfig // Shown when swiping left (negative X)
+  grouped?: boolean // Flat styling for use inside a grouped rounded card
   className?: string
   style?: React.CSSProperties
 }
@@ -31,6 +32,7 @@ export const SwipeRow: React.FC<SwipeRowProps> = ({
   children,
   rightAction,
   leftAction,
+  grouped = false,
   className = '',
   style,
 }) => {
@@ -150,7 +152,7 @@ export const SwipeRow: React.FC<SwipeRowProps> = ({
 
   return (
     <div
-      className={`relative overflow-hidden rounded-[20px] ${interacting ? 'touch-none' : 'touch-pan-y'}`}
+      className={`relative overflow-hidden ${grouped ? '' : 'rounded-[20px]'} ${interacting ? 'touch-none' : 'touch-pan-y'}`}
       style={style}
     >
       {/* Acción izquierda (se ve al deslizar hacia la derecha) */}
@@ -186,8 +188,12 @@ export const SwipeRow: React.FC<SwipeRowProps> = ({
 
       {/* Contenido deslizable */}
       <motion.div
-        style={{ x, background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
-        className={`relative z-10 rounded-[20px] ${className}`}
+        style={
+          grouped
+            ? { x, background: 'var(--bg-surface)' }
+            : { x, background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }
+        }
+        className={`relative z-10 ${grouped ? '' : 'rounded-[20px]'} ${className}`}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
