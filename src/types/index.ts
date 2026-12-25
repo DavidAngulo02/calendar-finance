@@ -54,6 +54,8 @@ export interface VaultSettings {
   monthlySavingsGoal?: number // meta de ganancia/ahorro mensual (0/undefined = desactivada)
   savingsStartDate?: string // YYYY-MM-DD fecha desde la que inicia el ahorro (ej. próxima quincena)
   lifestyleBudget?: LifestyleBudget // plan de estilo de vida y ahorro realista
+  currentBalance?: number // saldo actual reportado para distribuir pagos y sobrante
+  currentBalanceUpdatedAt?: string // ISO timestamp de última actualización del saldo
   displayName?: string
 }
 

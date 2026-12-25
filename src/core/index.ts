@@ -14,6 +14,14 @@ export {
   type ProfilePreset,
   type SavingsPlanResult,
 } from './services/SavingsPlannerService'
+export {
+  MoneyAdvisorService,
+  moneyAdvisorService,
+  type AllocationSlice,
+  type MoneyAdviceResult,
+  type MoneyStrategy,
+  type MoneyStrategyId,
+} from './services/MoneyAdvisorService'
 export { VaultService, vaultService } from './services/VaultService'
 export type { IVaultRepository, EncryptedEntryWrite } from './repositories/IVaultRepository'
 export { VaultRepositoryFactory } from './repositories/VaultRepositoryFactory'

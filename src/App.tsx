@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { BarChart3, CalendarDays, ChevronDown, ListChecks, ListFilter, Lock, Plus, Search, ShieldCheck } from 'lucide-react'
+import { BarChart3, CalendarDays, ChevronDown, ListChecks, ListFilter, Lock, Plus, Search, ShieldCheck, Wallet } from 'lucide-react'
 import type { AppTab, CalendarFilter, EntryKind, OccurrenceItem, SortMode, SubscriptionEntry } from './types'
 import { APP_CONFIG, SubscriptionModel, recurrenceEngine, savingsPlannerService } from './core'
 import { useVault } from './hooks/useVault'
@@ -15,6 +15,7 @@ import { StatsView } from './components/StatsView'
 import { VaultSettingsView } from './components/VaultSettingsView'
 import { UndoToast, type UndoToastState } from './components/UndoToast'
 import { InfoTip } from './components/InfoTip'
+import { MoneySplitterSheet } from './components/MoneySplitterSheet'
 
 export function App() {
   const {
@@ -140,6 +141,63 @@ export function App() {
     [saveEntry, showToast]
   )
 
+  const [splitterOpen, setSplitterOpen] = useState(false)
+
+  const handleSaveBalance = useCallback(
+    (balance: number | undefined) => {
+      updateSettings({
+        currentBalance: balance,
+        currentBalanceUpdatedAt: balance !== undefined ? new Date().toISOString() : undefined,
+      })
+    },
+    [updateSettings]
+  )
+
+  const handleMarkSplitterPaid = useCallback(
+    async (items: OccurrenceItem[], totalAmount: number) => {
+      const prevBalance = settings.currentBalance
+      const prevUpdatedAt = settings.currentBalanceUpdatedAt
+      const entrySnapshots = new Map<string, SubscriptionEntry>()
+      for (const item of items) {
+        if (!entrySnapshots.has(item.entry.id)) {
+          entrySnapshots.set(item.entry.id, item.entry)
+        }
+      }
+      // Agrupamos por entry.id por si un mismo gasto quincenal tiene 2 fechas marcadas
+      const byEntry = new Map<string, { entry: SubscriptionEntry; dates: string[] }>()
+      for (const item of items) {
+        const existing = byEntry.get(item.entry.id)
+        if (existing) {
+          existing.dates.push(item.dateStr)
+        } else {
+          byEntry.set(item.entry.id, { entry: item.entry, dates: [item.dateStr] })
+        }
+      }
+      for (const { entry, dates } of byEntry.values()) {
+        let updated = entry
+        for (const d of dates) {
+          if (!updated.paidDates.includes(d)) {
+            updated = new SubscriptionModel(updated).togglePaid(d).toJSON()
+          }
+        }
+        await saveEntry(updated)
+      }
+      showToast(
+        `Pagaste ${items.length} (${recurrenceEngine.formatMoney(totalAmount, settings.currency)}) y se descontó de tu saldo`,
+        () => {
+          Promise.all(
+            Array.from(entrySnapshots.values()).map((snap) => saveEntry(snap))
+          ).catch(() => {})
+          updateSettings({
+            currentBalance: prevBalance,
+            currentBalanceUpdatedAt: prevUpdatedAt,
+          })
+        }
+      )
+    },
+    [settings.currentBalance, settings.currentBalanceUpdatedAt, settings.currency, saveEntry, updateSettings, showToast]
+  )
+
   const handleToggleActive = useCallback(
     async (entryId: string) => {
       const target = entries.find((e) => e.id === entryId)
@@ -259,6 +317,14 @@ export function App() {
   const monthOccurrences = useMemo(
     () => recurrenceEngine.getMonthOccurrences(entries, viewYear, viewMonth),
     [entries, viewYear, viewMonth]
+  )
+
+  const pendingMonthOutflows = useMemo(
+    () =>
+      monthOccurrences
+        .filter((o) => o.entry.kind !== 'income' && !o.isPaid)
+        .sort((a, b) => a.dateStr.localeCompare(b.dateStr)),
+    [monthOccurrences]
   )
 
   const monthIncomeTotal = useMemo(
@@ -807,6 +873,44 @@ export function App() {
                     </div>
                   )
                 })()}
+
+                {/* Acceso rápido a Distribuir mi saldo */}
+                <button
+                  type="button"
+                  onClick={() => setSplitterOpen(true)}
+                  className="w-full rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer active:scale-[0.99] transition-transform border"
+                  style={{
+                    background: 'var(--bg-surface-elevated)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0"
+                      style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                    >
+                      <Wallet className="w-3.5 h-3.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[12.5px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                        {settings.currentBalance && settings.currentBalance > 0
+                          ? `Saldo: ${recurrenceEngine.formatMoney(settings.currentBalance, settings.currency)}`
+                          : '¿Cuánto tienes hoy?'}
+                      </div>
+                      <div className="text-[10.5px] truncate" style={{ color: 'var(--text-muted)' }}>
+                        {pendingMonthOutflows.length > 0
+                          ? `Aparta tus ${pendingMonthOutflows.length} pagos pendientes y mira qué hacer con lo libre`
+                          : 'Distribuye tu saldo entre ahorro y gastos'}
+                      </div>
+                    </div>
+                  </div>
+                  <span
+                    className="px-2.5 py-1 rounded-full text-[10.5px] font-bold shrink-0"
+                    style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                  >
+                    Calcular
+                  </span>
+                </button>
               </div>
 
               {/* Filtro rápido de calendario (ancho completo estilo V1b) */}
@@ -914,6 +1018,8 @@ export function App() {
               }}
               onEditEntry={openEditModal}
               onAddIncome={() => openAddModal(undefined, 'income')}
+              savedBalance={settings.currentBalance}
+              onOpenSplitter={() => setSplitterOpen(true)}
             />
           )}
 
@@ -1015,6 +1121,25 @@ export function App() {
         onSave={saveEntry}
         onDelete={handleDeleteEntry}
         onDuplicate={handleDuplicateEntry}
+      />
+
+      <MoneySplitterSheet
+        open={splitterOpen}
+        onClose={() => setSplitterOpen(false)}
+        monthLabel={APP_CONFIG.monthsEs[viewMonth]}
+        pendingOutflows={pendingMonthOutflows}
+        currency={settings.currency}
+        savedBalance={settings.currentBalance}
+        lifestyleBudget={settings.lifestyleBudget}
+        monthlySavingsGoal={settings.monthlySavingsGoal ?? 0}
+        onSaveBalance={handleSaveBalance}
+        onMarkSelectedPaid={handleMarkSplitterPaid}
+        onApplySavingsGoal={(monthlySavingsGoal) => {
+          updateSettings({ monthlySavingsGoal })
+          showToast(
+            `Meta de ahorro actualizada: ${recurrenceEngine.formatMoney(monthlySavingsGoal, settings.currency)}`
+          )
+        }}
       />
 
       <UndoToast toast={toast} onDismiss={dismissToast} />

@@ -29,6 +29,8 @@ interface StatsViewProps {
   onApplySavingsGoal?: (monthlyGoal: number) => void
   onEditEntry: (id: string) => void
   onAddIncome?: () => void
+  savedBalance?: number
+  onOpenSplitter?: () => void
 }
 
 const CAT_COLORS = [
@@ -55,6 +57,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
   onApplySavingsGoal,
   onEditEntry,
   onAddIncome,
+  savedBalance,
+  onOpenSplitter,
 }) => {
   const stats = useMemo(() => statsService.compute(entries), [entries])
   const subsShare = stats.subsSharePct
@@ -536,6 +540,39 @@ export const StatsView: React.FC<StatsViewProps> = ({
         onSaveBudget={onSaveLifestyleBudget}
         onApplySavingsGoal={onApplySavingsGoal}
       />
+
+      {onOpenSplitter && (
+        <button
+          type="button"
+          onClick={onOpenSplitter}
+          className="w-full rounded-[22px] px-4 py-3 calendar-card-surface flex items-center justify-between gap-2.5 text-left cursor-pointer active:scale-[0.99] transition-transform"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span
+              className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+              style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+            >
+              <Wallet className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-[13.5px] font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                Distribuir mi dinero
+              </div>
+              <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                {savedBalance && savedBalance > 0
+                  ? `Saldo actual: ${formatMoney(savedBalance, currency)}`
+                  : 'Pon cuánto tienes y aparta tus pagos pendientes'}
+              </div>
+            </div>
+          </div>
+          <span
+            className="px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0"
+            style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+          >
+            Abrir
+          </span>
+        </button>
+      )}
       </div>
 
       {/* Comparativa mes actual vs mes anterior */}
