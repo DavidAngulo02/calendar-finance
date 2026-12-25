@@ -94,7 +94,7 @@ export interface OccurrenceItem {
   isToday: boolean
 }
 
-export type VaultMode = 'supabase' | 'local'
+export type VaultMode = 'supabase' | 'local' | 'demo'
 
 export type VaultAuthState =
   | { status: 'booting' }

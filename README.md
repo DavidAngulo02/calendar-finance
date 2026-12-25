@@ -13,6 +13,7 @@
 </p>
 
 <p>
+  <a href="https://github.com/DavidAngulo02/calendar-finance/actions/workflows/ci.yml"><img src="https://github.com/DavidAngulo02/calendar-finance/actions/workflows/ci.yml/badge.svg" alt="CI Build" /></a>
   <img src="https://img.shields.io/badge/Autor-David_Angulo-10B981?style=flat-square&logo=github&logoColor=white" alt="Autor David Angulo" />
   <img src="https://img.shields.io/badge/Version-1.0.0-34D399?style=flat-square" alt="Version 1.0.0" />
   <img src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=0A0B0E" alt="React 19" />
@@ -139,7 +140,7 @@ Quería una app para llevar todas mis **suscripciones y gastos recurrentes** en 
 - **Recordatorios y exportaciones 100% privados** — Notificaciones locales evaluadas en el dispositivo, exportación **`.ics`** con alarmas `VALARM` para Apple/Google Calendar, **CSV / Excel** (UTF-8 BOM) y respaldo cifrado portátil **`.json`**.
 - **Multimoneda y multi-ciclo** — `MXN`, `USD`, `EUR`, `COP`, `ARS`, `CLP`, `PEN`, `GBP` con ciclos **mensual, quincenal, catorcenal (14d), semanal, trimestral, anual y pago único**.
 - **Dispositivo confiable + PWA moderna** — Opción de recordar el navegador con `CryptoKey` **no extraíble** en IndexedDB, aviso discreto de actualización (*Service Worker*), **shortcuts** de pantalla de inicio (`Nuevo gasto`, `Nuevo ingreso`, `Estadísticas`) y soporte `safe-area-inset` para iPhone y Android.
-- **Funciona desde el primer segundo** — Sin variables de entorno entra en **Bóveda Local E2EE**; al agregar Supabase activa cuentas multi-tenant en la nube sin cambiar código.
+- **Funciona desde el primer segundo (Demo en 1 clic)** — Incluye **«Probar demo sin crear cuenta»** en memoria (con cifrado `AES-256-GCM` real e Inspector E2EE activo, sin tocar Supabase ni crear datos basura), **Bóveda Local E2EE** sin variables de entorno y **Supabase multi-tenant** al conectar el backend.
 
 ---
 
@@ -181,7 +182,19 @@ El proyecto sigue una arquitectura modular orientada a objetos (**POO**) separan
 | **Servicios** | *Facade* | Orquestación de bóveda, autenticación/recuperación, métricas, ahorro inteligente, repartidor de saldo, alertas y exportaciones (`.ics`, `.csv`, `.json`). |
 | **Presentación** | React + Hooks + Framer Motion | Componentes animados con ayudas contextuales (*InfoTip*), *swipe*, *Deshacer* y aviso de actualización PWA. |
 
-> *La estructura interna del código se mantiene desacoplada y modular dentro de `src/`.*
+> **Para revisión técnica / reclutadores:** puedes abrir directamente las 5 piezas clave de `src/core/` y el esquema SQL en [`supabase/schema.sql`](./supabase/schema.sql) (multi-tenancy, RLS con `(select auth.uid()) = user_id` y funciones con `search_path = ''`):
+> - [`CryptoEngine.ts`](./src/core/crypto/CryptoEngine.ts) — `PBKDF2-SHA256` (600,000 iter.), `AES-256-GCM`, *Envelope Encryption* y *Recovery Key*.
+> - [`VaultService.ts`](./src/core/services/VaultService.ts) — *Facade* que orquesta cifrado, autenticación, dispositivo confiable y sincronización.
+> - [`VaultRepositoryFactory.ts`](./src/core/repositories/VaultRepositoryFactory.ts) — *Factory / Strategy* entre Supabase multi-tenant y Bóveda Local.
+> - [`RecurrenceEngine.ts`](./src/core/domain/RecurrenceEngine.ts) — motor de recurrencias y ajuste de montos reales por fecha.
+> - [`SavingsPlannerService.ts`](./src/core/services/SavingsPlannerService.ts) — planificador de ahorro inteligente con prorrateo real (junto con [`MoneyAdvisorService.ts`](./src/core/services/MoneyAdvisorService.ts)).
+
+### Decisiones de ingeniería
+
+- **¿Por qué Zero-Knowledge (E2EE) con Envelope Encryption?** — Si la base de datos fuera comprometida, solo expondría blobs `AES-256-GCM` opacos. Al separar la `DEK` de la frase maestra (`PBKDF2 600k`), cambiar la contraseña o usar la `Recovery Key` no requiere re-cifrar cada registro.
+- **¿Por qué SPA (Vite) + PWA en lugar de SSR?** — Garantiza por diseño que ningún dato financiero en texto plano pase jamás por un servidor intermedio, ofrece arranques instantáneos en iPhone/Android y funciona offline con *Service Worker*.
+- **¿Por qué `Repository / Strategy` + `Facade`?** — Permite intercambiar Supabase cloud, bóveda local cifrada y el modo demo en memoria manteniendo intacta la UI y las reglas de dominio.
+- **¿Por qué RLS endurecida en Postgres?** — Defensa en profundidad: aunque los datos ya van cifrados, cada usuario solo puede acceder a sus propias filas (`(select auth.uid()) = user_id`).
 
 ---
 
@@ -249,6 +262,7 @@ El SMTP integrado de Supabase **solo envía a miembros de tu organización** y t
 - [x] Algoritmo **Ahorro sin sacrificar tu vida** (con prorrateo desde fecha de inicio)
 - [x] Repartidor de saldo actual y pagos pendientes (*Money Splitter*)
 - [x] Movimientos agrupados por día con neto diario y ayudas contextuales (`InfoTip`)
+- [x] Modo **Demo en 1 clic** en memoria (sin crear cuenta) + CI automático (GitHub Actions)
 - [x] Recuperación de contraseña de acceso por correo (separada de la bóveda E2EE)
 - [x] Filtro rápido en calendario (`Todo | Ingresos | Egresos`)
 - [x] Comparativa mes actual vs. anterior y detección automática de cobros duplicados
@@ -270,4 +284,5 @@ Consulta el archivo [`LICENSE`](./LICENSE) para más detalles.
 
 <div align="center">
   <sub>Hecho por <a href="https://github.com/DavidAngulo02"><strong>David Angulo (@DavidAngulo02)</strong></a> · <strong>Calendar Finance</strong></sub>
+  <!-- Añade aquí tu LinkedIn y correo profesional si deseas mostrarlos al pie -->
 </div>

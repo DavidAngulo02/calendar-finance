@@ -27,6 +27,7 @@ export function App() {
     authError,
     bootstrap,
     setupVault,
+    enterDemoMode,
     unlockVault,
     recoverVault,
     saveEntry,
@@ -409,7 +410,14 @@ export function App() {
   }
 
   if (vault.status === 'needs_auth') {
-    return <AuthGate mode="needs_auth" initialError={authError} onAuthSuccess={bootstrap} />
+    return (
+      <AuthGate
+        mode="needs_auth"
+        initialError={authError}
+        onAuthSuccess={bootstrap}
+        onEnterDemo={enterDemoMode}
+      />
+    )
   }
 
   if (vault.status === 'password_recovery') {
@@ -535,6 +543,19 @@ export function App() {
                     ? 'Estadísticas'
                     : 'Bóveda E2EE'}
             </h1>
+            {vault.mode === 'demo' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedDateStr(null)
+                  signOut()
+                }}
+                className="mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold cursor-pointer hover:opacity-85 transition-opacity"
+                style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+              >
+                Modo demo · Salir
+              </button>
+            )}
             <AnimatePresence>
               {syncIndicator !== 'idle' && (
                 <motion.span

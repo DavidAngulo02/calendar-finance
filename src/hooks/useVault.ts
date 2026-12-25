@@ -8,6 +8,7 @@ import type {
 import {
   APP_CONFIG,
   SubscriptionModel,
+  cryptoEngine,
   notificationService,
   recurrenceEngine,
   vaultService,
@@ -179,12 +180,59 @@ export function useVault() {
     [vault]
   )
 
+  const enterDemoMode = useCallback(async () => {
+    const demoSettings: VaultSettings = { ...APP_CONFIG.defaultSettings }
+    const { envelope, dek } = await cryptoEngine.createEnvelope(
+      'calendar-finance-demo',
+      APP_CONFIG.crypto.minKdfIterations
+    )
+    const demoEntries = buildDemoEntries(demoSettings.currency)
+    const rows: EncryptedEntryRow[] = []
+    for (const entry of demoEntries) {
+      const normalized = new SubscriptionModel(entry).toJSON()
+      const blob = await cryptoEngine.encryptEntry(dek, normalized)
+      rows.push({
+        id: normalized.id,
+        ciphertext: blob.ciphertext,
+        iv: blob.iv,
+        schema_version: APP_CONFIG.crypto.schemaVersion,
+        updated_at: normalized.updatedAt,
+      })
+    }
+    setAuthError('')
+    setSettings(demoSettings)
+    setEntries(demoEntries)
+    setEncryptedRows(rows)
+    setVault({
+      status: 'unlocked',
+      email: 'demo@calendar-finance.app',
+      mode: 'demo',
+      userId: 'demo-user',
+      dek,
+      envelope,
+      recoveryKeyJustCreated: null,
+      deviceRemembered: false,
+    })
+  }, [])
+
   const saveEntry = useCallback(
     async (entry: SubscriptionEntry) => {
       if (vault.status !== 'unlocked') return
       setSyncIndicator('encrypting')
       const normalized = new SubscriptionModel(entry).toJSON()
-      const row = await vaultService.saveEntry(vault.userId, vault.dek, normalized)
+      let row: EncryptedEntryRow
+      if (vault.mode === 'demo') {
+        const blob = await cryptoEngine.encryptEntry(vault.dek, normalized)
+        row = {
+          id: normalized.id,
+          ciphertext: blob.ciphertext,
+          iv: blob.iv,
+          schema_version: APP_CONFIG.crypto.schemaVersion,
+          updated_at: normalized.updatedAt,
+        }
+      } else {
+        row = await vaultService.saveEntry(vault.userId, vault.dek, normalized)
+      }
 
       setEntries((prev) => {
         const idx = prev.findIndex((e) => e.id === normalized.id)
@@ -213,7 +261,9 @@ export function useVault() {
     async (entryId: string) => {
       if (vault.status !== 'unlocked') return
       setSyncIndicator('encrypting')
-      await vaultService.deleteEntry(vault.userId, entryId)
+      if (vault.mode !== 'demo') {
+        await vaultService.deleteEntry(vault.userId, entryId)
+      }
       setEntries((prev) => prev.filter((e) => e.id !== entryId))
       setEncryptedRows((prev) => prev.filter((r) => r.id !== entryId))
       pulseSync()
@@ -257,7 +307,7 @@ export function useVault() {
     async (partial: Partial<VaultSettings>) => {
       const next = { ...settings, ...partial }
       setSettings(next)
-      if (vault.status === 'unlocked') {
+      if (vault.status === 'unlocked' && vault.mode !== 'demo') {
         const updatedEnvelope = await vaultService.saveSettings(
           vault.userId,
           vault.email,
@@ -274,6 +324,7 @@ export function useVault() {
   const changePassphrase = useCallback(
     async (newPassphrase: string) => {
       if (vault.status !== 'unlocked') return
+      if (vault.mode === 'demo') return
       const updatedEnvelope = await vaultService.changePassphrase(
         vault.userId,
         vault.email,
@@ -287,7 +338,7 @@ export function useVault() {
   )
 
   const regenerateRecovery = useCallback(async () => {
-    if (vault.status !== 'unlocked') return
+    if (vault.status !== 'unlocked' || vault.mode === 'demo') return
     const res = await vaultService.regenerateRecovery(
       vault.userId,
       vault.email,
@@ -327,7 +378,7 @@ export function useVault() {
 
   const setDeviceRemembered = useCallback(
     async (remember: boolean) => {
-      if (vault.status !== 'unlocked') return
+      if (vault.status !== 'unlocked' || vault.mode === 'demo') return
       if (remember) {
         await vaultService.rememberDevice(vault.userId, vault.dek, vault.envelope)
         setVault({ ...vault, deviceRemembered: true })
@@ -343,6 +394,10 @@ export function useVault() {
     if (vault.status !== 'unlocked') return
     setEntries([])
     setEncryptedRows([])
+    if (vault.mode === 'demo') {
+      setVault({ status: 'needs_auth' })
+      return
+    }
     setVault({
       status: 'locked',
       email: vault.email,
@@ -356,6 +411,10 @@ export function useVault() {
     setEntries([])
     setEncryptedRows([])
     setAuthError('')
+    if (vault.status === 'unlocked' && vault.mode === 'demo') {
+      setVault({ status: 'needs_auth' })
+      return
+    }
     if (
       vault.status === 'password_recovery' ||
       ((vault.status === 'unlocked' || vault.status === 'locked') && vault.mode === 'supabase')
@@ -387,6 +446,7 @@ export function useVault() {
     authError,
     bootstrap,
     setupVault,
+    enterDemoMode,
     unlockVault,
     recoverVault,
     saveEntry,

@@ -50,7 +50,7 @@ export class CryptoEngine {
 
   public async createEnvelope(
     masterPassphrase: string,
-    iterations = APP_CONFIG.crypto.kdfIterations
+    iterations: number = APP_CONFIG.crypto.kdfIterations
   ): Promise<{ envelope: EncryptedEnvelope; dek: CryptoKey; recoveryKey: string }> {
     const dek = await this.generateDek()
     const kdfSalt = this.randomBytes(APP_CONFIG.crypto.saltBytes)

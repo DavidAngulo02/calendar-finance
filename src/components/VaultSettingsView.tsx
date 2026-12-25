@@ -200,7 +200,11 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
                   Bóveda privada
                 </h3>
                 <p className="text-[11.5px] truncate" style={{ color: 'var(--text-secondary)' }}>
-                  {mode === 'supabase' ? email : 'Cifrado local en este dispositivo'}
+                  {mode === 'supabase'
+                    ? email
+                    : mode === 'demo'
+                      ? 'Modo demo en memoria (datos ficticios)'
+                      : 'Cifrado local en este dispositivo'}
                 </p>
               </div>
             </div>
@@ -724,7 +728,7 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
           className="py-3.5 rounded-2xl text-[13.5px] font-semibold flex items-center justify-center gap-2 cursor-pointer bg-rose-500/12 text-rose-400 hover:bg-rose-500/20"
         >
           <LogOut className="w-4 h-4" />
-          {mode === 'supabase' ? 'Cerrar sesión' : 'Bloquear y salir'}
+          {mode === 'supabase' ? 'Cerrar sesión' : mode === 'demo' ? 'Salir de demo' : 'Bloquear y salir'}
         </button>
       </div>
 

@@ -25,6 +25,7 @@ interface AuthGateProps {
   recoveryKey?: string
   initialError?: string
   onAuthSuccess?: () => void
+  onEnterDemo?: () => Promise<void>
   onPasswordResetSuccess?: () => void
   onSetupVault?: (passphrase: string, includeDemos: boolean, rememberDevice: boolean) => Promise<void>
   onUnlock?: (passphrase: string, rememberDevice: boolean) => Promise<void>
@@ -45,6 +46,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   recoveryKey,
   initialError,
   onAuthSuccess,
+  onEnterDemo,
   onPasswordResetSuccess,
   onSetupVault,
   onUnlock,
@@ -378,6 +380,34 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   style={{ color: 'var(--text-secondary)' }}
                 >
                   Volver a iniciar sesión
+                </button>
+              </div>
+            )}
+
+            {authTab !== 'forgot' && onEnterDemo && (
+              <div className="pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setError('')
+                    setBusy(true)
+                    try {
+                      await onEnterDemo()
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : 'No se pudo iniciar la demo.')
+                    } finally {
+                      setBusy(false)
+                    }
+                  }}
+                  className="w-full py-2.5 px-4 rounded-2xl text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-50"
+                  style={{
+                    background: 'var(--bg-pill)',
+                    color: 'var(--text-primary)',
+                  }}
+                >
+                  <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                  {busy ? 'Cargando demo...' : 'Probar demo sin crear cuenta'}
                 </button>
               </div>
             )}
