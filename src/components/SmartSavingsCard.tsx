@@ -59,7 +59,7 @@ const FIELDS: Array<{
   },
   {
     key: 'social',
-    label: 'Salidas sociales',
+    label: 'Salidas',
     hint: 'Comidas, cine, amigos',
     color: '#F59E0B',
     icon: <Users className="w-3.5 h-3.5" />,
@@ -85,7 +85,7 @@ export const SmartSavingsCard: React.FC<SmartSavingsCardProps> = ({
   onSaveBudget,
   onApplySavingsGoal,
 }) => {
-  const [expanded, setExpanded] = useState(true)
+  const [expanded, setExpanded] = useState(false)
   const formatMoney = (val: number) => recurrenceEngine.formatMoney(val, currency)
 
   const plan = useMemo(
@@ -132,26 +132,65 @@ export const SmartSavingsCard: React.FC<SmartSavingsCardProps> = ({
         : 'text-emerald-400'
 
   return (
-    <div className="rounded-[24px] p-4 calendar-card-surface space-y-3.5">
-      <button
-        type="button"
-        onClick={() => setExpanded((v) => !v)}
-        className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
-      >
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-[14.5px] font-bold" style={{ color: 'var(--text-primary)' }}>
+    <div className="rounded-[22px] p-4 calendar-card-surface space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="flex-1 min-w-0 text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-1.5 text-[14px] font-bold" style={{ color: 'var(--text-primary)' }}>
             <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
-            Ahorro sin sacrificar tu vida
+            <span className="truncate">Ahorro sin sacrificar tu vida</span>
           </div>
-          <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-            Despensa, transporte, salidas y antojos incluidos
+          <div className="text-[11px] mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>
+            Despensa, transporte, salidas y antojos
           </div>
+        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <InfoTip
+            title="Ahorro sin sacrificar tu vida"
+            description="Calcula cuánto puedes ahorrar al mes respetando tus gastos fijos y tu presupuesto variable de despensa, transporte, salidas y antojos."
+            formula="Ingresos − Fijos − Estilo de vida"
+          />
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer transition-colors"
+            style={{ background: 'var(--bg-pill)', color: 'var(--text-secondary)' }}
+          >
+            <span>{expanded ? 'Ocultar' : 'Ver'}</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`}
+            />
+          </button>
         </div>
-        <ChevronDown
-          className={`w-4.5 h-4.5 shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`}
-          style={{ color: 'var(--text-secondary)' }}
-        />
-      </button>
+      </div>
+
+      {!expanded && plan.monthlyIncome > 0 && (
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          className="w-full text-left space-y-2 cursor-pointer"
+        >
+          <div className="h-2 rounded-full overflow-hidden flex" style={{ background: 'var(--bg-pill)' }}>
+            {fixedPct > 0 && <div className="h-full bg-slate-500" style={{ width: `${fixedPct}%` }} />}
+            {groceriesPct > 0 && <div className="h-full" style={{ width: `${groceriesPct}%`, background: '#0EA5E9' }} />}
+            {transportPct > 0 && <div className="h-full" style={{ width: `${transportPct}%`, background: '#6366F1' }} />}
+            {socialPct > 0 && <div className="h-full" style={{ width: `${socialPct}%`, background: '#F59E0B' }} />}
+            {treatsPct > 0 && <div className="h-full" style={{ width: `${treatsPct}%`, background: '#EC4899' }} />}
+            {savingsPct > 0 && <div className="h-full bg-emerald-500" style={{ width: `${savingsPct}%` }} />}
+          </div>
+          <div className="flex items-center justify-between gap-2 text-[10.5px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+            <span>Fijos {formatMoney(plan.fixedOutflows)}</span>
+            <span>Estilo {formatMoney(plan.lifestyleTotal)}</span>
+            <span className={`font-bold ${statusTone}`}>
+              {plan.safeMonthlySavings > 0 ? '+' : ''}
+              {formatMoney(plan.safeMonthlySavings)}
+            </span>
+          </div>
+        </button>
+      )}
 
       {expanded && (
         <div className="space-y-3.5 pt-1">

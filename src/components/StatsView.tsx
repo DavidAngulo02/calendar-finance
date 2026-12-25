@@ -6,10 +6,8 @@ import {
   ArrowUpRight,
   CalendarRange,
   CheckCircle2,
-  GitCompareArrows,
   Plus,
   Target,
-  TrendingDown,
   TrendingUp,
   Wallet,
 } from 'lucide-react'
@@ -62,17 +60,43 @@ export const StatsView: React.FC<StatsViewProps> = ({
   const subsShare = stats.subsSharePct
   const formatMoney = (val: number, cur: CurrencyCode) => recurrenceEngine.formatMoney(val, cur)
 
+  const lifestyleTotal = useMemo(() => {
+    if (!lifestyleBudget) return 0
+    return (
+      Math.max(0, lifestyleBudget.groceries) +
+      Math.max(0, lifestyleBudget.transport) +
+      Math.max(0, lifestyleBudget.social) +
+      Math.max(0, lifestyleBudget.treats)
+    )
+  }, [lifestyleBudget])
+
+  const effectiveMonthlyBalance =
+    lifestyleTotal > 0 ? stats.monthlyBalance - lifestyleTotal : stats.monthlyBalance
+  const effectiveAnnualNet =
+    lifestyleTotal > 0 ? effectiveMonthlyBalance * 12 : stats.projected12MonthNet
+  const effectiveSavingsRatePct =
+    stats.monthlyIncome > 0 ? (effectiveMonthlyBalance / stats.monthlyIncome) * 100 : 0
+
+  const projectedSeries = useMemo(
+    () =>
+      stats.next12MonthsCumulative.map((p, idx) => ({
+        ...p,
+        cumulative: p.cumulative - lifestyleTotal * (idx + 1),
+      })),
+    [stats.next12MonthsCumulative, lifestyleTotal]
+  )
+
   // Escala SVG para gráfica acumulada de 12 meses
   const chartData = useMemo(() => {
-    const pts = stats.next12MonthsCumulative
+    const pts = projectedSeries
     const vals = pts.map((p) => p.cumulative)
     const min = Math.min(...vals, 0)
     const max = Math.max(...vals, 1)
     const range = Math.max(max - min, 1)
     const width = 320
-    const height = 104
-    const padX = 8
-    const padY = 10
+    const height = 68
+    const padX = 6
+    const padY = 8
 
     const coords = pts.map((p, idx) => {
       const x = padX + (idx / Math.max(pts.length - 1, 1)) * (width - padX * 2)
@@ -90,9 +114,11 @@ export const StatsView: React.FC<StatsViewProps> = ({
         : ''
 
     return { coords, linePath, areaPath, zeroY, width, height }
-  }, [stats.next12MonthsCumulative])
+  }, [projectedSeries])
 
-  const annualPositive = stats.projected12MonthNet >= 0
+  const annualPositive = effectiveAnnualNet >= 0
+  const prevShort = stats.comparison.prevLabel.slice(0, 3)
+  const currShort = stats.comparison.currLabel.slice(0, 3)
 
   return (
     <motion.div
@@ -100,123 +126,101 @@ export const StatsView: React.FC<StatsViewProps> = ({
       animate={{ opacity: 1, y: 0 }}
       className="space-y-4"
     >
-      {/* Hero de Balance Anual cuando existen ingresos */}
+      {/* Hero unificado de Resumen + Proyección 12 meses */}
       {stats.hasIncome ? (
-        <>
-          <div className="space-y-1.5">
-            <div className="text-[10.5px] font-bold tracking-wider px-1" style={{ color: 'var(--text-muted)' }}>
-              RESUMEN
-            </div>
-            <div className="rounded-[22px] p-4 calendar-card-surface space-y-3.5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div
-                    className="flex items-center gap-1.5 text-[12px] font-medium mb-1"
-                    style={{ color: 'var(--text-secondary)' }}
-                  >
-                    <Wallet className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
-                    <span className="truncate">Proyección anual</span>
-                    <InfoTip
-                      title="Proyección anual"
-                      description="Balance estimado acumulado en 12 meses con tus ingresos y egresos fijos actuales (antes de gastos variables de estilo de vida)."
-                      formula="(Ingresos − Fijos) × 12"
-                    />
-                  </div>
-                  <div
-                    className={`text-[30px] font-bold tabular-nums tracking-tight leading-none ${
-                      annualPositive ? 'text-emerald-300' : 'text-rose-400'
-                    }`}
-                  >
-                  {annualPositive && stats.projected12MonthNet > 0 ? '+' : ''}
-                  {formatMoney(stats.projected12MonthNet, currency)}
+        <div className="space-y-1.5">
+          <div className="text-[10.5px] font-bold tracking-wider uppercase px-1" style={{ color: 'var(--text-muted)' }}>
+            Resumen
+          </div>
+          <div className="rounded-[22px] p-4 calendar-card-surface space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div
+                  className="flex items-center gap-1.5 text-[12px] font-medium mb-1"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <Wallet className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                  <span className="truncate">Proyección anual</span>
+                  <InfoTip
+                    title="Proyección anual"
+                    description={
+                      lifestyleTotal > 0
+                        ? `Balance estimado en 12 meses descontando tus gastos fijos y tu estilo de vida (${formatMoney(lifestyleTotal, currency)}/mes).`
+                        : 'Balance estimado acumulado en 12 meses con tus ingresos y egresos fijos actuales (sin gastos variables de estilo de vida).'
+                    }
+                    formula={
+                      lifestyleTotal > 0
+                        ? '(Ingresos − Fijos − Estilo de vida) × 12'
+                        : '(Ingresos − Fijos) × 12'
+                    }
+                  />
+                </div>
+                <div
+                  className={`text-[30px] font-bold tabular-nums tracking-tight leading-none ${
+                    annualPositive ? 'text-emerald-300' : 'text-rose-400'
+                  }`}
+                >
+                  {annualPositive && effectiveAnnualNet > 0 ? '+' : ''}
+                  {formatMoney(effectiveAnnualNet, currency)}
                 </div>
               </div>
               {stats.monthlyIncome > 0 && (
                 <span
                   className={`px-2.5 py-1 rounded-full text-[11px] font-bold tabular-nums shrink-0 ${
-                    stats.monthlyBalance >= 0
+                    effectiveMonthlyBalance >= 0
                       ? 'bg-emerald-500/15 text-emerald-400'
                       : 'bg-rose-500/15 text-rose-400'
                   }`}
                 >
-                  {stats.monthlyBalance >= 0 ? 'Ahorro' : 'Déficit'} {Math.round(Math.abs(stats.savingsRatePct))}%
+                  {effectiveMonthlyBalance >= 0 ? 'Ahorro' : 'Déficit'}{' '}
+                  {Math.round(Math.abs(effectiveSavingsRatePct))}%
                 </span>
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 pt-1 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-              <div className="pt-2">
-                <div className="flex items-center gap-1 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                  <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400" />
-                  Ingresos / mes
+            <div
+              className="grid grid-cols-2 divide-x pt-2.5 border-t"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="pr-3 min-w-0" style={{ borderColor: 'var(--border-subtle)' }}>
+                <div className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span className="truncate">Ingresos / mes</span>
                 </div>
-                <div className="text-[17px] font-bold tabular-nums text-emerald-400 mt-0.5">
+                <div className="text-[16px] font-bold tabular-nums text-emerald-400 mt-0.5 truncate">
                   +{formatMoney(stats.monthlyIncome, currency)}
                 </div>
-                <div className="text-[10.5px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                  {formatMoney(stats.annualIncome, currency)} / año
-                </div>
               </div>
 
-              <div className="pt-2">
-                <div className="flex items-center gap-1 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                  <ArrowDownRight className="w-3.5 h-3.5 text-rose-400" />
-                  Egresos / mes
+              <div className="pl-3 min-w-0" style={{ borderColor: 'var(--border-subtle)' }}>
+                <div className="flex items-center gap-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  <ArrowDownRight className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                  <span className="truncate">Egresos / mes</span>
                 </div>
-                <div className="text-[17px] font-bold tabular-nums mt-0.5" style={{ color: 'var(--text-primary)' }}>
+                <div className="text-[16px] font-bold tabular-nums mt-0.5 truncate" style={{ color: 'var(--text-primary)' }}>
                   {formatMoney(stats.monthlyTotal, currency)}
                 </div>
-                <div className="text-[10.5px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                  {formatMoney(stats.annualTotal, currency)} / año
-                </div>
               </div>
             </div>
-            </div>
-          </div>
 
-          {/* Proyección acumulada 12 meses */}
-          <div className="rounded-[24px] p-4 calendar-card-surface space-y-2.5">
-            <div className="flex items-center justify-between">
-              <h3 className="text-[14.5px] font-bold flex items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
-                {annualPositive ? (
-                  <TrendingUp className="w-4 h-4 text-emerald-400" />
-                ) : (
-                  <TrendingDown className="w-4 h-4 text-rose-400" />
-                )}
-                Proyección acumulada (12 meses)
-                <InfoTip
-                  title="Proyección a 12 meses"
-                  description="Muestra cómo crecería tu balance neto acumulado si mantienes tus ingresos y gastos fijos actuales durante los próximos 12 meses (sin contar gastos variables no registrados)."
-                />
-              </h3>
-              <span
-                className={`text-[11.5px] font-semibold tabular-nums ${
-                  annualPositive ? 'text-emerald-400' : 'text-rose-400'
-                }`}
-              >
-                {stats.monthlyBalance >= 0 ? '+' : ''}
-                {formatMoney(stats.monthlyBalance, currency)}/mes
-              </span>
-            </div>
-
-            <div className="w-full overflow-hidden">
+            {/* Gráfica acumulada integrada dentro de la misma tarjeta */}
+            <div className="w-full overflow-hidden pt-1">
               <svg
                 viewBox={`0 0 ${chartData.width} ${chartData.height}`}
-                className="w-full h-[108px] overflow-visible"
+                className="w-full h-[70px] overflow-visible"
                 role="img"
                 aria-label="Gráfica de balance acumulado proyectado a 12 meses"
               >
                 <defs>
                   <linearGradient id="netAreaGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor={annualPositive ? '#10B981' : '#F43F5E'} stopOpacity="0.32" />
-                    <stop offset="100%" stopColor={annualPositive ? '#10B981' : '#F43F5E'} stopOpacity="0.02" />
+                    <stop offset="100%" stopColor={annualPositive ? '#10B981' : '#F43F5E'} stopOpacity="0.0" />
                   </linearGradient>
                 </defs>
 
-                {/* Línea base cero */}
                 <line
-                  x1="8"
-                  x2={chartData.width - 8}
+                  x1="6"
+                  x2={chartData.width - 6}
                   y1={chartData.zeroY}
                   y2={chartData.zeroY}
                   stroke="currentColor"
@@ -224,7 +228,6 @@ export const StatsView: React.FC<StatsViewProps> = ({
                   strokeDasharray="3 3"
                 />
 
-                {/* Área y línea */}
                 <path d={chartData.areaPath} fill="url(#netAreaGrad)" />
                 <motion.path
                   initial={{ pathLength: 0 }}
@@ -232,26 +235,25 @@ export const StatsView: React.FC<StatsViewProps> = ({
                   transition={{ duration: 0.7, ease: 'easeOut' }}
                   d={chartData.linePath}
                   fill="none"
-                  stroke={annualPositive ? '#10B981' : '#F43F5E'}
+                  stroke={annualPositive ? '#34D399' : '#FB7185'}
                   strokeWidth="2.4"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
 
-                {/* Puntos inicial y final */}
                 {chartData.coords.length > 0 && (
                   <>
                     <circle
                       cx={chartData.coords[0].x}
                       cy={chartData.coords[0].y}
-                      r="3"
+                      r="2.8"
                       fill={annualPositive ? '#10B981' : '#F43F5E'}
                     />
                     <circle
                       cx={chartData.coords[chartData.coords.length - 1].x}
                       cy={chartData.coords[chartData.coords.length - 1].y}
-                      r="4"
-                      fill={annualPositive ? '#34D399' : '#FB7185'}
+                      r="3.8"
+                      fill={annualPositive ? '#6EE7B7' : '#FB7185'}
                       stroke="var(--bg-surface)"
                       strokeWidth="1.5"
                     />
@@ -259,19 +261,23 @@ export const StatsView: React.FC<StatsViewProps> = ({
                 )}
               </svg>
 
-              <div className="flex items-center justify-between text-[10.5px] font-medium px-1 -mt-1 capitalize" style={{ color: 'var(--text-muted)' }}>
-                <span>{stats.next12MonthsCumulative[0]?.label}</span>
-                <span className="tabular-nums">
-                  {formatCompact(stats.next12MonthsCumulative[0]?.cumulative ?? 0)} →{' '}
+              <div
+                className="flex items-center justify-between text-[10.5px] font-medium px-0.5 mt-0.5 capitalize"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <span>{projectedSeries[0]?.label}</span>
+                <span className="tabular-nums normal-case">
                   <strong className={annualPositive ? 'text-emerald-400' : 'text-rose-400'}>
-                    {formatCompact(stats.projected12MonthNet)}
-                  </strong>
+                    {annualPositive && effectiveAnnualNet > 0 ? '+' : ''}
+                    {formatCompact(effectiveAnnualNet)}
+                  </strong>{' '}
+                  en 12 meses
                 </span>
-                <span>{stats.next12MonthsCumulative[11]?.label}</span>
+                <span>{projectedSeries[11]?.label}</span>
               </div>
             </div>
           </div>
-        </>
+        </div>
       ) : (
         <>
           {/* KPIs clásicos cuando aún no hay ingresos */}
@@ -373,46 +379,46 @@ export const StatsView: React.FC<StatsViewProps> = ({
         </div>
       )}
 
-      {/* Presupuesto y meta de ahorro mensual */}
-      {(monthlyBudget > 0 || monthlySavingsGoal > 0) && (() => {
-        const now = new Date()
-        const currMonthOccs = recurrenceEngine.getMonthOccurrences(
-          entries,
-          now.getFullYear(),
-          now.getMonth()
-        )
-        const goalInfo = savingsPlannerService.computeMonthSavingsGoal(
-          monthlySavingsGoal,
-          savingsStartDate,
-          now.getFullYear(),
-          now.getMonth(),
-          currMonthOccs
-        )
-        const currExtraSavings = currMonthOccs
-          .filter((o) => o.entry.kind === 'income' && o.entry.addToSavings)
-          .reduce((s, o) => s + recurrenceEngine.getOccurrenceAmount(o), 0)
-        const lifestyleTotal = lifestyleBudget
-          ? Math.max(0, lifestyleBudget.groceries) +
-            Math.max(0, lifestyleBudget.transport) +
-            Math.max(0, lifestyleBudget.social) +
-            Math.max(0, lifestyleBudget.treats)
-          : 0
+      {/* Sección Metas y Ahorro */}
+      <div className="space-y-2.5">
+        <div className="text-[10.5px] font-bold tracking-wider uppercase px-1" style={{ color: 'var(--text-muted)' }}>
+          Metas y ahorro
+        </div>
 
-        const budgetPct = monthlyBudget > 0 ? (stats.comparison.currOutflows / monthlyBudget) * 100 : 0
-        const budgetBarColor =
-          budgetPct > 100 ? '#F43F5E' : budgetPct >= 80 ? '#F59E0B' : 'var(--accent-solid)'
-        const effectiveGoal = goalInfo.effectiveGoal
-        const savingsActual = lifestyleTotal > 0 ? stats.comparison.currNet - lifestyleTotal : stats.comparison.currNet
-        const savingsPct =
-          effectiveGoal > 0 ? Math.max(0, (savingsActual / effectiveGoal) * 100) : 0
-        const savingsReached = effectiveGoal > 0 && savingsActual >= effectiveGoal
+        {/* Presupuesto y meta de ahorro mensual */}
+        {(monthlyBudget > 0 || monthlySavingsGoal > 0) && (() => {
+          const now = new Date()
+          const currMonthOccs = recurrenceEngine.getMonthOccurrences(
+            entries,
+            now.getFullYear(),
+            now.getMonth()
+          )
+          const goalInfo = savingsPlannerService.computeMonthSavingsGoal(
+            monthlySavingsGoal,
+            savingsStartDate,
+            now.getFullYear(),
+            now.getMonth(),
+            currMonthOccs
+          )
+          const currExtraSavings = currMonthOccs
+            .filter((o) => o.entry.kind === 'income' && o.entry.addToSavings)
+            .reduce((s, o) => s + recurrenceEngine.getOccurrenceAmount(o), 0)
 
-        return (
-          <div className="rounded-[24px] p-4 calendar-card-surface space-y-3.5">
-            <div className="flex items-center gap-2 text-[14.5px] font-bold" style={{ color: 'var(--text-primary)' }}>
-              <Target className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-              Metas de {stats.comparison.currLabel}
-            </div>
+          const budgetPct = monthlyBudget > 0 ? (stats.comparison.currOutflows / monthlyBudget) * 100 : 0
+          const budgetBarColor =
+            budgetPct > 100 ? '#F43F5E' : budgetPct >= 80 ? '#F59E0B' : 'var(--accent-solid)'
+          const effectiveGoal = goalInfo.effectiveGoal
+          const savingsActual = lifestyleTotal > 0 ? stats.comparison.currNet - lifestyleTotal : stats.comparison.currNet
+          const savingsPct =
+            effectiveGoal > 0 ? Math.max(0, (savingsActual / effectiveGoal) * 100) : 0
+          const savingsReached = effectiveGoal > 0 && savingsActual >= effectiveGoal
+
+          return (
+            <div className="rounded-[22px] p-4 calendar-card-surface space-y-3">
+              <div className="flex items-center gap-2 text-[14px] font-bold" style={{ color: 'var(--text-primary)' }}>
+                <Target className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                Metas de {stats.comparison.currLabel}
+              </div>
 
             {monthlyBudget > 0 && (
               <div className="space-y-1.5">
@@ -530,119 +536,116 @@ export const StatsView: React.FC<StatsViewProps> = ({
         onSaveBudget={onSaveLifestyleBudget}
         onApplySavingsGoal={onApplySavingsGoal}
       />
+      </div>
 
       {/* Comparativa mes actual vs mes anterior */}
-      <div className="rounded-[24px] p-4 calendar-card-surface space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-[14.5px] font-bold flex items-center gap-1.5" style={{ color: 'var(--text-primary)' }}>
-            <GitCompareArrows className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-            Comparativa mensual
-            <InfoTip
-              title="Comparativa mensual"
-              description="Compara tus egresos y balance del mes actual contra el mes anterior usando tus montos reales ajustados cuando existan."
-            />
-          </h3>
-          <span className="text-[11px] font-semibold uppercase tracking-wider shrink-0" style={{ color: 'var(--text-muted)' }}>
-            {stats.comparison.prevLabel.slice(0, 3)} vs. {stats.comparison.currLabel.slice(0, 3)}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between px-1">
+          <span className="text-[10.5px] font-bold tracking-wider uppercase" style={{ color: 'var(--text-muted)' }}>
+            Comparativa · {prevShort} vs. {currShort}
           </span>
+          <InfoTip
+            title="Comparativa mensual"
+            description="Compara tus egresos y balance del mes actual contra el mes anterior usando tus montos reales ajustados cuando existan."
+          />
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
-          <div
-            className="rounded-2xl p-3"
-            style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)' }}
-          >
-            <div className="text-[11px] font-medium capitalize" style={{ color: 'var(--text-muted)' }}>
-              Egresos {stats.comparison.currLabel}
-            </div>
-            <div className="text-[16px] font-bold tabular-nums mt-0.5" style={{ color: 'var(--text-primary)' }}>
-              {formatMoney(stats.comparison.currOutflows, currency)}
-            </div>
-            <div className="text-[10.5px] tabular-nums mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              Antes: {formatMoney(stats.comparison.prevOutflows, currency)}
-            </div>
-            {stats.comparison.outflowDeltaPct !== null && (
-              <div
-                className={`text-[11px] font-bold tabular-nums mt-1 ${
-                  stats.comparison.outflowDelta > 0
-                    ? 'text-rose-400'
-                    : stats.comparison.outflowDelta < 0
-                      ? 'text-emerald-400'
-                      : ''
-                }`}
-                style={stats.comparison.outflowDelta === 0 ? { color: 'var(--text-muted)' } : undefined}
-              >
-                {stats.comparison.outflowDelta > 0 ? '↑ +' : stats.comparison.outflowDelta < 0 ? '↓ ' : '= '}
-                {Math.round(Math.abs(stats.comparison.outflowDeltaPct))}% vs. mes ant.
+        <div className="rounded-[22px] p-3.5 calendar-card-surface">
+          <div className="grid grid-cols-2 divide-x" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="pr-3 min-w-0" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                Egresos {currShort.toLowerCase()}
               </div>
-            )}
-          </div>
-
-          <div
-            className="rounded-2xl p-3"
-            style={{ background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)' }}
-          >
-            <div className="text-[11px] font-medium capitalize" style={{ color: 'var(--text-muted)' }}>
-              {stats.hasIncome ? `Balance ${stats.comparison.currLabel}` : 'Diferencia en egresos'}
-            </div>
-            {stats.hasIncome ? (
-              <>
+              <div className="text-[16px] font-bold tabular-nums mt-0.5 truncate" style={{ color: 'var(--text-primary)' }}>
+                {formatMoney(stats.comparison.currOutflows, currency)}
+              </div>
+              <div className="text-[10.5px] tabular-nums mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>
+                Antes {formatMoney(stats.comparison.prevOutflows, currency)}
+              </div>
+              {stats.comparison.outflowDeltaPct !== null && (
                 <div
-                  className={`text-[16px] font-bold tabular-nums mt-0.5 ${
-                    stats.comparison.currNet >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                  }`}
-                >
-                  {stats.comparison.currNet > 0 ? '+' : ''}
-                  {formatMoney(stats.comparison.currNet, currency)}
-                </div>
-                <div className="text-[10.5px] tabular-nums mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  Antes: {stats.comparison.prevNet > 0 ? '+' : ''}
-                  {formatMoney(stats.comparison.prevNet, currency)}
-                </div>
-                <div
-                  className={`text-[11px] font-bold tabular-nums mt-1 ${
-                    stats.comparison.netDelta > 0
-                      ? 'text-emerald-400'
-                      : stats.comparison.netDelta < 0
-                        ? 'text-rose-400'
-                        : ''
-                  }`}
-                  style={stats.comparison.netDelta === 0 ? { color: 'var(--text-muted)' } : undefined}
-                >
-                  {stats.comparison.netDelta > 0 ? '↑ +' : stats.comparison.netDelta < 0 ? '↓ ' : '= '}
-                  {formatMoney(Math.abs(stats.comparison.netDelta), currency)}
-                </div>
-              </>
-            ) : (
-              <>
-                <div
-                  className={`text-[16px] font-bold tabular-nums mt-0.5 ${
+                  className={`text-[10.5px] font-bold tabular-nums mt-1 ${
                     stats.comparison.outflowDelta > 0
                       ? 'text-rose-400'
                       : stats.comparison.outflowDelta < 0
                         ? 'text-emerald-400'
                         : ''
                   }`}
-                  style={stats.comparison.outflowDelta === 0 ? { color: 'var(--text-primary)' } : undefined}
+                  style={stats.comparison.outflowDelta === 0 ? { color: 'var(--text-muted)' } : undefined}
                 >
-                  {stats.comparison.outflowDelta > 0 ? '+' : ''}
-                  {formatMoney(stats.comparison.outflowDelta, currency)}
+                  {stats.comparison.outflowDelta > 0 ? '↑ +' : stats.comparison.outflowDelta < 0 ? '↓ ' : '= '}
+                  {Math.round(Math.abs(stats.comparison.outflowDeltaPct))}% vs. {prevShort.toLowerCase()}
                 </div>
-                <div className="text-[10.5px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  {stats.comparison.outflowDelta > 0
-                    ? 'Más gasto este mes'
-                    : stats.comparison.outflowDelta < 0
-                      ? 'Menos gasto este mes'
-                      : 'Sin cambios'}
-                </div>
-              </>
-            )}
+              )}
+            </div>
+
+            <div className="pl-3 min-w-0" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                {stats.hasIncome ? `Balance ${currShort.toLowerCase()}` : 'Diferencia'}
+              </div>
+              {stats.hasIncome ? (
+                <>
+                  <div
+                    className={`text-[16px] font-bold tabular-nums mt-0.5 truncate ${
+                      stats.comparison.currNet >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                    }`}
+                  >
+                    {stats.comparison.currNet > 0 ? '+' : ''}
+                    {formatMoney(stats.comparison.currNet, currency)}
+                  </div>
+                  <div className="text-[10.5px] tabular-nums mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>
+                    Antes {stats.comparison.prevNet > 0 ? '+' : ''}
+                    {formatMoney(stats.comparison.prevNet, currency)}
+                  </div>
+                  <div
+                    className={`text-[10.5px] font-bold tabular-nums mt-1 ${
+                      stats.comparison.netDelta > 0
+                        ? 'text-emerald-400'
+                        : stats.comparison.netDelta < 0
+                          ? 'text-rose-400'
+                          : ''
+                    }`}
+                    style={stats.comparison.netDelta === 0 ? { color: 'var(--text-muted)' } : undefined}
+                  >
+                    {stats.comparison.netDelta > 0 ? '↑ +' : stats.comparison.netDelta < 0 ? '↓ ' : '= '}
+                    {formatMoney(Math.abs(stats.comparison.netDelta), currency)} vs. {prevShort.toLowerCase()}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div
+                    className={`text-[16px] font-bold tabular-nums mt-0.5 truncate ${
+                      stats.comparison.outflowDelta > 0
+                        ? 'text-rose-400'
+                        : stats.comparison.outflowDelta < 0
+                          ? 'text-emerald-400'
+                          : ''
+                    }`}
+                    style={stats.comparison.outflowDelta === 0 ? { color: 'var(--text-primary)' } : undefined}
+                  >
+                    {stats.comparison.outflowDelta > 0 ? '+' : ''}
+                    {formatMoney(stats.comparison.outflowDelta, currency)}
+                  </div>
+                  <div className="text-[10.5px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                    {stats.comparison.outflowDelta > 0
+                      ? 'Más gasto este mes'
+                      : stats.comparison.outflowDelta < 0
+                        ? 'Menos gasto este mes'
+                        : 'Sin cambios'}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>
 
       {/* Flujo próximos 6 meses (Ingresos vs. Egresos) */}
-      <div className="rounded-[24px] p-4 calendar-card-surface">
+      <div className="space-y-1.5">
+        <div className="text-[10.5px] font-bold tracking-wider uppercase px-1" style={{ color: 'var(--text-muted)' }}>
+          Flujo 6 meses
+        </div>
+        <div className="rounded-[22px] p-4 calendar-card-surface">
         <div className="flex items-center justify-between mb-3.5">
           <h3 className="text-[14.5px] font-bold" style={{ color: 'var(--text-primary)' }}>
             Próximos 6 meses
@@ -733,10 +736,17 @@ export const StatsView: React.FC<StatsViewProps> = ({
             )
           })}
         </div>
+        </div>
       </div>
 
+      {/* Sección Desglose */}
+      <div className="space-y-2.5">
+        <div className="text-[10.5px] font-bold tracking-wider uppercase px-1" style={{ color: 'var(--text-muted)' }}>
+          Desglose
+        </div>
+
       {/* Suscripciones vs Gastos (solo egresos) */}
-      <div className="rounded-[24px] p-4 calendar-card-surface">
+      <div className="rounded-[22px] p-4 calendar-card-surface">
         <div className="flex items-center justify-between text-[13px] font-semibold mb-2.5">
           <span style={{ color: 'var(--text-primary)' }}>Suscripciones vs. Gastos</span>
           <span className="tabular-nums text-[12px]" style={{ color: 'var(--text-muted)' }}>
@@ -748,7 +758,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
             initial={{ width: 0 }}
             animate={{ width: `${subsShare}%` }}
             transition={{ duration: 0.6, ease: 'easeOut' }}
-            className="h-full bg-emerald-500"
+            className="h-full"
+            style={{ background: 'var(--accent-solid)' }}
           />
           <motion.div
             initial={{ width: 0 }}
@@ -757,18 +768,18 @@ export const StatsView: React.FC<StatsViewProps> = ({
             className="h-full bg-indigo-500"
           />
         </div>
-        <div className="flex items-center justify-between mt-3 text-[12.5px]">
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-            <span style={{ color: 'var(--text-secondary)' }}>Suscripciones:</span>
-            <strong className="tabular-nums" style={{ color: 'var(--text-primary)' }}>
+        <div className="flex items-center justify-between mt-3 text-[12px] gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: 'var(--accent-solid)' }} />
+            <span style={{ color: 'var(--text-secondary)' }} className="truncate">Suscripciones:</span>
+            <strong className="tabular-nums shrink-0" style={{ color: 'var(--text-primary)' }}>
               {formatMoney(stats.monthlySubs, currency)}
             </strong>
           </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-indigo-500" />
-            <span style={{ color: 'var(--text-secondary)' }}>Gastos:</span>
-            <strong className="tabular-nums" style={{ color: 'var(--text-primary)' }}>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 shrink-0" />
+            <span style={{ color: 'var(--text-secondary)' }} className="truncate">Gastos:</span>
+            <strong className="tabular-nums shrink-0" style={{ color: 'var(--text-primary)' }}>
               {formatMoney(stats.monthlyExpenses, currency)}
             </strong>
           </div>
@@ -777,8 +788,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
       {/* Ingresos por categoría */}
       {stats.incomeCategories.length > 0 && (
-        <div className="rounded-[24px] p-4 calendar-card-surface space-y-3">
-          <h3 className="text-[14.5px] font-bold" style={{ color: 'var(--text-primary)' }}>
+        <div className="rounded-[22px] p-4 calendar-card-surface space-y-3">
+          <h3 className="text-[14px] font-bold" style={{ color: 'var(--text-primary)' }}>
             Ingresos por categoría (mensual)
           </h3>
           {stats.incomeCategories.map((cat, idx) => (
@@ -806,8 +817,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
       {/* Desglose de egresos por categoría */}
       {stats.categories.length > 0 && (
-        <div className="rounded-[24px] p-4 calendar-card-surface space-y-3">
-          <h3 className="text-[14.5px] font-bold" style={{ color: 'var(--text-primary)' }}>
+        <div className="rounded-[22px] p-4 calendar-card-surface space-y-3">
+          <h3 className="text-[14px] font-bold" style={{ color: 'var(--text-primary)' }}>
             Egresos por categoría (mensual)
           </h3>
           {stats.categories.map((cat, idx) => (
@@ -836,63 +847,70 @@ export const StatsView: React.FC<StatsViewProps> = ({
 
       {/* Mayores ingresos */}
       {stats.topIncomes.length > 0 && (
-        <div className="rounded-[24px] p-4 calendar-card-surface space-y-2.5">
-          <h3 className="text-[14.5px] font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
+        <div className="rounded-[22px] p-4 calendar-card-surface">
+          <h3 className="text-[14px] font-bold mb-1.5" style={{ color: 'var(--text-primary)' }}>
             Mayores ingresos mensuales
           </h3>
-          {stats.topIncomes.map(({ entry, monthly }) => (
-            <button
-              key={entry.id}
-              type="button"
-              onClick={() => onEditEntry(entry.id)}
-              className="w-full flex items-center gap-3 py-1.5 text-left cursor-pointer hover:opacity-85 transition-opacity"
-            >
-              <EntryIcon iconType={entry.iconType} iconKey={entry.iconKey} color={entry.color} size="md" />
-              <div className="flex-1 min-w-0">
-                <div className="text-[14px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
-                  {entry.title}
+          <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+            {stats.topIncomes.map(({ entry, monthly }) => (
+              <button
+                key={entry.id}
+                type="button"
+                onClick={() => onEditEntry(entry.id)}
+                className="w-full flex items-center gap-3 py-2.5 text-left cursor-pointer hover:opacity-85 transition-opacity"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <EntryIcon iconType={entry.iconType} iconKey={entry.iconKey} color={entry.color} size="md" />
+                <div className="flex-1 min-w-0">
+                  <div className="text-[14px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                    {entry.title}
+                  </div>
+                  <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                    {entry.category}
+                  </div>
                 </div>
-                <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                  {entry.category}
+                <div className="text-[14px] font-bold tabular-nums text-emerald-400">
+                  +{formatMoney(monthly, currency)}
                 </div>
-              </div>
-              <div className="text-[14px] font-bold tabular-nums text-emerald-400">
-                +{formatMoney(monthly, currency)}
-              </div>
-            </button>
-          ))}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 
       {/* Mayores gastos */}
       {stats.topEntries.length > 0 && (
-        <div className="rounded-[24px] p-4 calendar-card-surface space-y-2.5">
-          <h3 className="text-[14.5px] font-bold mb-1" style={{ color: 'var(--text-primary)' }}>
+        <div className="rounded-[22px] p-4 calendar-card-surface">
+          <h3 className="text-[14px] font-bold mb-1.5" style={{ color: 'var(--text-primary)' }}>
             Mayores gastos mensuales
           </h3>
-          {stats.topEntries.map(({ entry, monthly }) => (
-            <button
-              key={entry.id}
-              type="button"
-              onClick={() => onEditEntry(entry.id)}
-              className="w-full flex items-center gap-3 py-1.5 text-left cursor-pointer hover:opacity-85 transition-opacity"
-            >
-              <EntryIcon iconType={entry.iconType} iconKey={entry.iconKey} color={entry.color} size="md" />
-              <div className="flex-1 min-w-0">
-                <div className="text-[14px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
-                  {entry.title}
+          <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+            {stats.topEntries.map(({ entry, monthly }) => (
+              <button
+                key={entry.id}
+                type="button"
+                onClick={() => onEditEntry(entry.id)}
+                className="w-full flex items-center gap-3 py-2.5 text-left cursor-pointer hover:opacity-85 transition-opacity"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <EntryIcon iconType={entry.iconType} iconKey={entry.iconKey} color={entry.color} size="md" />
+                <div className="flex-1 min-w-0">
+                  <div className="text-[14px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                    {entry.title}
+                  </div>
+                  <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                    {entry.category}
+                  </div>
                 </div>
-                <div className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
-                  {entry.category}
+                <div className="text-[14px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>
+                  {formatMoney(monthly, currency)}
                 </div>
-              </div>
-              <div className="text-[14px] font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>
-                {formatMoney(monthly, currency)}
-              </div>
-            </button>
-          ))}
+              </button>
+            ))}
+          </div>
         </div>
       )}
+      </div>
     </motion.div>
   )
 }
