@@ -1,5 +1,5 @@
 import type { CurrencyCode, OccurrenceItem, SubscriptionEntry } from '../../types'
-import { APP_CONFIG } from '../config/app.config'
+import { APP_CONFIG } from '../config/app.config.ts'
 
 export interface CalendarCell {
   date: Date
@@ -50,6 +50,12 @@ export class RecurrenceEngine {
   public getTodayMidnight(): Date {
     const now = new Date()
     return new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  }
+
+  private calendarDayDiff(from: Date, to: Date): number {
+    const fromUtc = Date.UTC(from.getFullYear(), from.getMonth(), from.getDate())
+    const toUtc = Date.UTC(to.getFullYear(), to.getMonth(), to.getDate())
+    return Math.round((toUtc - fromUtc) / 86_400_000)
   }
 
   public getEntryOccurrencesInMonth(
@@ -116,7 +122,7 @@ export class RecurrenceEngine {
         if (anchorMidnight <= monthEnd) {
           const cur = new Date(anchorMidnight)
           if (cur < monthStart) {
-            const diffDays = Math.floor((monthStart.getTime() - cur.getTime()) / 86_400_000)
+            const diffDays = this.calendarDayDiff(cur, monthStart)
             cur.setDate(cur.getDate() + Math.ceil(diffDays / 14) * 14)
           }
           while (cur <= monthEnd) {
@@ -129,7 +135,7 @@ export class RecurrenceEngine {
         if (anchorMidnight <= monthEnd) {
           const cur = new Date(anchorMidnight)
           if (cur < monthStart) {
-            const diffDays = Math.floor((monthStart.getTime() - cur.getTime()) / 86_400_000)
+            const diffDays = this.calendarDayDiff(cur, monthStart)
             cur.setDate(cur.getDate() + Math.ceil(diffDays / 7) * 7)
           }
           while (cur <= monthEnd) {
@@ -181,17 +187,18 @@ export class RecurrenceEngine {
     fromDate = this.getTodayMidnight()
   ): OccurrenceItem | null {
     if (!entry.active) return null
+    const fromMidnight = new Date(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate())
     for (let offset = 0; offset < 14; offset++) {
-      const d = new Date(fromDate.getFullYear(), fromDate.getMonth() + offset, 1)
+      const d = new Date(fromMidnight.getFullYear(), fromMidnight.getMonth() + offset, 1)
       const occs = this.getEntryOccurrencesInMonth(entry, d.getFullYear(), d.getMonth())
-      const upcoming = occs.find((o) => o.date >= fromDate && !o.isPaid)
+      const upcoming = occs.find((o) => o.date >= fromMidnight && !o.isPaid)
       if (upcoming) return upcoming
     }
     return null
   }
 
   public formatRelativeDate(date: Date, today = this.getTodayMidnight()): string {
-    const diffDays = Math.round((date.getTime() - today.getTime()) / 86_400_000)
+    const diffDays = this.calendarDayDiff(today, date)
     const shortStr = `${APP_CONFIG.dayNamesShortEs[date.getDay()]}, ${date.getDate()} ${
       APP_CONFIG.monthsShortEs[date.getMonth()]
     }`
