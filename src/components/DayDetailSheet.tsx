@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useId, useState } from 'react'
 import { AnimatePresence, motion, useDragControls } from 'framer-motion'
 import { Check, CheckCheck, Pencil, Plus, RotateCcw, X } from 'lucide-react'
 import type { CurrencyCode, OccurrenceItem } from '../types'
@@ -29,6 +29,7 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
   onAddForDate,
 }) => {
   const dragControls = useDragControls()
+  const headingId = useId()
   const [editingAmountKey, setEditingAmountKey] = useState<string | null>(null)
   const [amountDraft, setAmountDraft] = useState('')
   const [markPaidOnSave, setMarkPaidOnSave] = useState(true)
@@ -37,6 +38,20 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
     setEditingAmountKey(null)
     setAmountDraft('')
   }, [dateStr])
+
+  useEffect(() => {
+    if (!dateStr) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (editingAmountKey) {
+        setEditingAmountKey(null)
+      } else {
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [dateStr, editingAmountKey, onClose])
 
   const dateObj = dateStr ? parseDateStr(dateStr) : null
   const dayIncome = occurrences
@@ -83,6 +98,7 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
       {dateStr && dateObj && (
         <>
           <motion.div
+            aria-hidden="true"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -90,6 +106,9 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
             className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px]"
           />
           <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={headingId}
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
@@ -115,11 +134,11 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
               onPointerDown={(e) => dragControls.start(e)}
               className="touch-none cursor-grab active:cursor-grabbing -mx-5 -mt-5 px-5 pt-3 pb-3"
             >
-              <div className="w-10 h-1.5 rounded-full mx-auto mb-3 opacity-25 bg-current" />
+              <div aria-hidden="true" className="w-10 h-1.5 rounded-full mx-auto mb-3 opacity-25 bg-current" />
 
               <div className="flex items-start justify-between">
                 <div>
-                  <h3 className="text-[20px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                  <h3 id={headingId} className="text-[20px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
                     {dateObj.getDate()} de {MONTHS_ES[dateObj.getMonth()]}
                   </h3>
                   <p className="text-[13px] mt-0.5 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
@@ -130,7 +149,7 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
                   type="button"
                   onClick={onClose}
                   aria-label="Cerrar detalle del día"
-                  className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                  className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                   style={{ color: 'var(--text-secondary)' }}
                 >
                   <X className="w-4.5 h-4.5" />
@@ -143,7 +162,7 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
                 <button
                   type="button"
                   onClick={() => onMarkAllPaid(dateStr, unpaidItems)}
-                  className="w-full py-2 px-3 rounded-xl text-[12.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-all bg-emerald-500/12 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20"
+                  className="w-full py-2 px-3 rounded-xl text-[12.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-all bg-emerald-500/12 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                 >
                   <CheckCheck className="w-4 h-4" />
                   Marcar {unpaidItems.length === occurrences.length ? 'todos' : `${unpaidItems.length} pendientes`} como completados
@@ -212,8 +231,9 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
                           onClick={() => (isEditingThis ? setEditingAmountKey(null) : openAmountEditor(occ))}
                           disabled={!onSetOccurrenceAmount}
                           title="Ajustar monto real solo de este día"
+                          aria-expanded={onSetOccurrenceAmount ? isEditingThis : undefined}
                           aria-label={`Ajustar monto real de ${occ.entry.title}`}
-                          className="text-right shrink-0 mr-1 rounded-xl px-2 py-1 -mx-1 cursor-pointer transition-colors hover:bg-black/5 dark:hover:bg-white/10 disabled:cursor-default disabled:hover:bg-transparent"
+                          className="text-right shrink-0 mr-1 rounded-xl px-2 py-1 -mx-1 cursor-pointer transition-colors hover:bg-black/5 dark:hover:bg-white/10 disabled:cursor-default disabled:hover:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                         >
                           <div
                             className={`text-[14.5px] font-bold tabular-nums ${isIncome ? 'text-emerald-400' : ''}`}
@@ -232,8 +252,15 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
                           type="button"
                           onClick={() => onTogglePaid(occ.entry.id, occ.dateStr)}
                           title={occ.isPaid ? 'Marcar pendiente' : isIncome ? 'Marcar recibido' : 'Marcar pagado'}
-                          aria-label={occ.isPaid ? 'Marcar pendiente' : isIncome ? 'Marcar recibido' : 'Marcar pagado'}
-                          className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                          aria-pressed={occ.isPaid}
+                          aria-label={
+                            occ.isPaid
+                              ? `Marcar ${occ.entry.title} como pendiente`
+                              : isIncome
+                                ? `Marcar ${occ.entry.title} como recibido`
+                                : `Marcar ${occ.entry.title} como pagado`
+                          }
+                          className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                             occ.isPaid
                               ? 'bg-emerald-500 text-zinc-950'
                               : 'border border-[var(--border-strong)] hover:border-emerald-400'
@@ -248,8 +275,8 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
                             onEditEntry(occ.entry.id)
                           }}
                           title="Editar regla recurrente"
-                          aria-label="Editar regla recurrente"
-                          className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                          aria-label={`Editar regla recurrente de ${occ.entry.title}`}
+                          className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                           style={{ color: 'var(--text-secondary)' }}
                         >
                           <Pencil className="w-3.5 h-3.5" />
@@ -269,7 +296,7 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setAmountDraft(String(extraDayEstimate))}
-                                className="px-2 py-0.5 rounded-full text-[10.5px] font-bold tabular-nums cursor-pointer active:scale-95 transition-transform"
+                                className="px-2 py-0.5 rounded-full text-[10.5px] font-bold tabular-nums cursor-pointer active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                                 style={{
                                   background: 'var(--accent-soft)',
                                   color: 'var(--accent)',
@@ -290,11 +317,11 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
                               onChange={(e) => setAmountDraft(e.target.value)}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter') handleSaveAmount(occ)
-                                if (e.key === 'Escape') setEditingAmountKey(null)
                               }}
+                              aria-label={`Monto real de ${occ.entry.title}`}
                               placeholder={String(occ.entry.amount)}
                               autoFocus
-                              className="flex-1 min-w-0 rounded-xl px-3 py-2 text-[14px] font-bold tabular-nums outline-none"
+                              className="flex-1 min-w-0 rounded-xl px-3 py-2 text-[14px] font-bold tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                               style={{
                                 background: 'var(--bg-surface)',
                                 color: 'var(--text-primary)',
@@ -304,7 +331,7 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
                             <button
                               type="button"
                               onClick={() => handleSaveAmount(occ)}
-                              className="px-3.5 py-2 rounded-xl text-[12.5px] font-bold text-zinc-950 cursor-pointer active:scale-95 transition-transform shrink-0"
+                              className="px-3.5 py-2 rounded-xl text-[12.5px] font-bold text-zinc-950 cursor-pointer active:scale-95 transition-transform shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--bg-surface)]"
                               style={{ background: 'var(--accent-solid)' }}
                             >
                               Guardar
@@ -314,8 +341,8 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
                                 type="button"
                                 onClick={() => handleResetAmount(occ)}
                                 title="Restaurar monto base"
-                                aria-label="Restaurar monto base"
-                                className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+                                aria-label={`Restaurar monto base de ${occ.entry.title}`}
+                                className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 cursor-pointer hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                                 style={{
                                   background: 'var(--bg-pill)',
                                   color: 'var(--text-secondary)',
@@ -354,7 +381,7 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
                 onClose()
                 onAddForDate(dateStr)
               }}
-              className="w-full py-3.5 rounded-2xl font-semibold text-[14.5px] flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform text-zinc-950"
+              className="w-full py-3.5 rounded-2xl font-semibold text-[14.5px] flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-surface)]"
               style={{ background: 'var(--accent-solid)' }}
             >
               <Plus className="w-4.5 h-4.5" strokeWidth={2.5} />

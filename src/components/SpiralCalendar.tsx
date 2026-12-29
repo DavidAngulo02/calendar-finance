@@ -136,12 +136,21 @@ export const SpiralCalendar: React.FC<SpiralCalendarProps> = ({
 
   return (
     <div
+      role="region"
+      aria-label={`Calendario de ${MONTHS_ES[monthIndex]} de ${year}`}
       className="relative select-none"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {`${MONTHS_ES[monthIndex]} de ${year}`}
+      </span>
+
       {/* Arillos metálicos superiores estilo libreta física */}
-      <div className="absolute -top-3 left-0 right-0 z-20 flex items-start justify-between px-6 pointer-events-none">
+      <div
+        aria-hidden="true"
+        className="absolute -top-3 left-0 right-0 z-20 flex items-start justify-between px-6 pointer-events-none"
+      >
         {Array.from({ length: RINGS_COUNT }).map((_, i) => (
           <div key={i} className="flex flex-col items-center">
             <div className="spiral-ring" />
@@ -151,6 +160,7 @@ export const SpiralCalendar: React.FC<SpiralCalendarProps> = ({
 
       {/* Base apilada sutil detrás del calendario (efecto hojas de papel) */}
       <div
+        aria-hidden="true"
         className="absolute inset-x-2 -bottom-1.5 h-6 rounded-b-[26px] opacity-65 dark:opacity-50 pointer-events-none"
         style={{
           background: 'var(--bg-surface-elevated)',
@@ -158,6 +168,7 @@ export const SpiralCalendar: React.FC<SpiralCalendarProps> = ({
         }}
       />
       <div
+        aria-hidden="true"
         className="absolute inset-x-4 -bottom-2.5 h-5 rounded-b-[24px] opacity-35 pointer-events-none"
         style={{
           background: 'var(--bg-surface-elevated)',
@@ -168,7 +179,10 @@ export const SpiralCalendar: React.FC<SpiralCalendarProps> = ({
       {/* Tarjeta principal con perspectiva 3D */}
       <div className="calendar-perspective relative rounded-[28px] overflow-hidden calendar-card-surface pt-4 pb-3 px-3 sm:px-4">
         {/* Perforaciones de los arillos */}
-        <div className="flex items-center justify-between px-3 mb-2 pointer-events-none">
+        <div
+          aria-hidden="true"
+          className="flex items-center justify-between px-3 mb-2 pointer-events-none"
+        >
           {Array.from({ length: RINGS_COUNT }).map((_, i) => (
             <div key={i} className="punch-hole" />
           ))}
@@ -199,11 +213,13 @@ export const SpiralCalendar: React.FC<SpiralCalendarProps> = ({
             </span>
             {!isCurrentMonth && (
               <motion.button
+                type="button"
                 initial={{ opacity: 0, scale: 0.8 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.8 }}
                 onClick={onGoToday}
-                className="ml-1 px-2 py-0.5 rounded-full text-[11px] font-semibold cursor-pointer active:scale-95 transition-transform"
+                aria-label="Volver al mes actual"
+                className="ml-1 px-2 py-0.5 rounded-full text-[11px] font-semibold cursor-pointer active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--bg-card)]"
                 style={{
                   background: 'var(--accent-soft)',
                   color: 'var(--accent)',
@@ -216,19 +232,21 @@ export const SpiralCalendar: React.FC<SpiralCalendarProps> = ({
 
           <div className="flex items-center gap-1">
             <motion.button
+              type="button"
               whileTap={{ scale: 0.88 }}
               onClick={onPrevMonth}
               aria-label="Mes anterior"
-              className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-colors hover:bg-black/5 dark:hover:bg-white/10"
+              className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-colors hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
               style={{ color: 'var(--text-secondary)' }}
             >
               <ChevronLeft className="w-[18px] h-[18px]" strokeWidth={2.4} />
             </motion.button>
             <motion.button
+              type="button"
               whileTap={{ scale: 0.88 }}
               onClick={onNextMonth}
               aria-label="Mes siguiente"
-              className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-colors hover:bg-black/5 dark:hover:bg-white/10"
+              className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-colors hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
               style={{ color: 'var(--text-secondary)' }}
             >
               <ChevronRight className="w-[18px] h-[18px]" strokeWidth={2.4} />
@@ -238,6 +256,7 @@ export const SpiralCalendar: React.FC<SpiralCalendarProps> = ({
 
         {/* Días de la semana */}
         <div
+          aria-hidden="true"
           className="grid grid-cols-7 pb-2 mb-1 border-b"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
@@ -274,10 +293,29 @@ export const SpiralCalendar: React.FC<SpiralCalendarProps> = ({
                 const hasItems = items.length > 0
                 const isSelected = selectedDateStr === cell.dateStr && cell.isCurrentMonth
                 const allPaid = hasItems && items.every((i) => i.isPaid)
+                const paidCount = hasItems ? items.filter((i) => i.isPaid).length : 0
                 const primary = items[0]
                 const extraCount = items.length - 1
                 // Sutil inclinación editorial para imitar los íconos pegados del video
                 const tilt = ((cell.day * 7) % 9) - 4
+
+                const dayLabel = cell.isCurrentMonth
+                  ? (() => {
+                      const base = `${cell.day} de ${MONTHS_ES[monthIndex].toLowerCase()} de ${year}${
+                        cell.isToday ? ', hoy' : ''
+                      }`
+                      if (!hasItems) return `${base}, sin movimientos`
+                      const names = items.map((i) => i.entry.title).join(', ')
+                      const status = allPaid
+                        ? 'todo completado'
+                        : paidCount > 0
+                          ? `${paidCount} de ${items.length} completados`
+                          : 'pendiente'
+                      return `${base}, ${items.length} ${
+                        items.length === 1 ? 'movimiento' : 'movimientos'
+                      }: ${names} (${status})`
+                    })()
+                  : undefined
 
                 return (
                   <motion.button
@@ -286,7 +324,11 @@ export const SpiralCalendar: React.FC<SpiralCalendarProps> = ({
                     whileTap={cell.isCurrentMonth ? { scale: 0.9 } : undefined}
                     onClick={() => cell.isCurrentMonth && onSelectDate(cell.dateStr)}
                     disabled={!cell.isCurrentMonth}
-                    className={`relative h-[46px] sm:h-[50px] rounded-[13px] flex items-center justify-center transition-colors ${
+                    aria-hidden={!cell.isCurrentMonth ? true : undefined}
+                    aria-label={dayLabel}
+                    aria-current={cell.isCurrentMonth && cell.isToday ? 'date' : undefined}
+                    aria-pressed={cell.isCurrentMonth ? isSelected : undefined}
+                    className={`relative h-[46px] sm:h-[50px] rounded-[13px] flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--bg-card)] ${
                       cell.isCurrentMonth ? 'cursor-pointer' : 'cursor-default opacity-25'
                     } ${
                       isSelected
@@ -300,6 +342,7 @@ export const SpiralCalendar: React.FC<SpiralCalendarProps> = ({
                   >
                     {hasItems && primary ? (
                       <motion.div
+                        aria-hidden="true"
                         initial={{ scale: 0.55, opacity: 0, rotate: tilt * 2 }}
                         animate={{ scale: 1, opacity: 1, rotate: allPaid ? 0 : tilt * 0.45 }}
                         transition={{
@@ -368,6 +411,7 @@ export const SpiralCalendar: React.FC<SpiralCalendarProps> = ({
                       </motion.div>
                     ) : (
                       <span
+                        aria-hidden="true"
                         className={`text-[14px] sm:text-[15px] tabular-nums leading-none ${
                           cell.isToday ? 'font-bold' : 'font-medium'
                         }`}
