@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import type { CurrencyCode, LifestyleBudget, SubscriptionEntry } from '../types'
 import { recurrenceEngine, savingsPlannerService, statsService } from '../core'
+import { sumLifestyleBudget } from '../lib/format'
 import { EntryIcon } from './EntryIcon'
 import { SmartSavingsCard } from './SmartSavingsCard'
 import { InfoTip } from './InfoTip'
@@ -64,15 +65,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
   const subsShare = stats.subsSharePct
   const formatMoney = (val: number, cur: CurrencyCode) => recurrenceEngine.formatMoney(val, cur)
 
-  const lifestyleTotal = useMemo(() => {
-    if (!lifestyleBudget) return 0
-    return (
-      Math.max(0, lifestyleBudget.groceries) +
-      Math.max(0, lifestyleBudget.transport) +
-      Math.max(0, lifestyleBudget.social) +
-      Math.max(0, lifestyleBudget.treats)
-    )
-  }, [lifestyleBudget])
+  const lifestyleTotal = useMemo(() => sumLifestyleBudget(lifestyleBudget), [lifestyleBudget])
 
   const effectiveMonthlyBalance =
     lifestyleTotal > 0 ? stats.monthlyBalance - lifestyleTotal : stats.monthlyBalance

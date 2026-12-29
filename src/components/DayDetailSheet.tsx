@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react'
-import { AnimatePresence, motion, useDragControls } from 'framer-motion'
-import { Check, CheckCheck, Pencil, Plus, RotateCcw, X } from 'lucide-react'
+import { Check, CheckCheck, Pencil, Plus, RotateCcw } from 'lucide-react'
 import type { CurrencyCode, OccurrenceItem } from '../types'
 import { CYCLE_LABELS, MONTHS_ES, formatMoney, getOccurrenceAmount, parseDateStr } from '../lib/dates'
+import { parseDecimalInput } from '../lib/format'
+import { hapticSuccess, hapticTap } from '../lib/haptics'
 import { EntryIcon } from './EntryIcon'
+import { BottomSheet } from './ui'
 
 interface DayDetailSheetProps {
   dateStr: string | null
@@ -28,7 +30,6 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
   onEditEntry,
   onAddForDate,
 }) => {
-  const dragControls = useDragControls()
   const [editingAmountKey, setEditingAmountKey] = useState<string | null>(null)
   const [amountDraft, setAmountDraft] = useState('')
   const [markPaidOnSave, setMarkPaidOnSave] = useState(true)
@@ -66,99 +67,58 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
 
   const handleSaveAmount = (occ: OccurrenceItem) => {
     if (!onSetOccurrenceAmount) return
-    const parsed = Number.parseFloat(amountDraft.replace(/,/g, '.'))
-    if (!Number.isFinite(parsed) || parsed <= 0) return
+    const parsed = parseDecimalInput(amountDraft)
+    if (parsed === null || parsed <= 0) return
+    hapticSuccess()
     onSetOccurrenceAmount(occ.entry.id, occ.dateStr, parsed, markPaidOnSave ? true : undefined)
     setEditingAmountKey(null)
   }
 
   const handleResetAmount = (occ: OccurrenceItem) => {
     if (!onSetOccurrenceAmount) return
+    hapticTap()
     onSetOccurrenceAmount(occ.entry.id, occ.dateStr, null)
     setEditingAmountKey(null)
   }
 
   return (
-    <AnimatePresence>
-      {dateStr && dateObj && (
-        <>
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px]"
-          />
-          <motion.div
-            initial={{ y: '100%' }}
-            animate={{ y: 0 }}
-            exit={{ y: '100%' }}
-            transition={{ type: 'spring', stiffness: 320, damping: 32 }}
-            drag="y"
-            dragControls={dragControls}
-            dragListener={false}
-            dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={{ top: 0, bottom: 0.65 }}
-            onDragEnd={(_, info) => {
-              if (info.offset.y > 90 || info.velocity.y > 500) {
-                onClose()
-              }
+    <BottomSheet
+      open={Boolean(dateStr && dateObj)}
+      onClose={onClose}
+      maxWidthClass="max-w-[480px]"
+      closeLabel="Cerrar detalle del día"
+      title={
+        dateObj ? (
+          <span>
+            {dateObj.getDate()} de {MONTHS_ES[dateObj.getMonth()]}
+          </span>
+        ) : undefined
+      }
+      subtitle={summaryText}
+    >
+      <div className="p-4 sm:p-5 pb-safe space-y-3.5 overflow-y-auto sheet-scroll">
+        {dateStr && occurrences.length >= 2 && unpaidItems.length > 0 && onMarkAllPaid && (
+          <button
+            type="button"
+            onClick={() => {
+              hapticSuccess()
+              onMarkAllPaid(dateStr, unpaidItems)
             }}
-            className="fixed inset-x-0 bottom-0 z-50 mx-auto max-w-[480px] rounded-t-[30px] p-5 pb-safe shadow-2xl"
+            className="w-full py-2.5 px-3 rounded-xl text-[12.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-all bg-emerald-500/12 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20"
+          >
+            <CheckCheck className="w-4 h-4" aria-hidden="true" />
+            Marcar {unpaidItems.length === occurrences.length ? 'todos' : `${unpaidItems.length} pendientes`} como completados
+          </button>
+        )}
+
+        {occurrences.length > 0 && (
+          <div
+            className="max-h-[46vh] overflow-y-auto sheet-scroll rounded-[20px] divide-y"
             style={{
-              background: 'var(--bg-surface)',
-              borderTop: '1px solid var(--border-strong)',
+              background: 'var(--bg-surface-elevated)',
+              border: '1px solid var(--border-subtle)',
             }}
           >
-            {/* Zona de arrastre para cerrar */}
-            <div
-              onPointerDown={(e) => dragControls.start(e)}
-              className="touch-none cursor-grab active:cursor-grabbing -mx-5 -mt-5 px-5 pt-3 pb-3"
-            >
-              <div className="w-10 h-1.5 rounded-full mx-auto mb-3 opacity-25 bg-current" />
-
-              <div className="flex items-start justify-between">
-                <div>
-                  <h3 className="text-[20px] font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-                    {dateObj.getDate()} de {MONTHS_ES[dateObj.getMonth()]}
-                  </h3>
-                  <p className="text-[13px] mt-0.5 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                    {summaryText}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Cerrar detalle del día"
-                  className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  <X className="w-4.5 h-4.5" />
-                </button>
-              </div>
-            </div>
-
-            {occurrences.length >= 2 && unpaidItems.length > 0 && onMarkAllPaid && (
-              <div className="mb-3">
-                <button
-                  type="button"
-                  onClick={() => onMarkAllPaid(dateStr, unpaidItems)}
-                  className="w-full py-2 px-3 rounded-xl text-[12.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-all bg-emerald-500/12 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20"
-                >
-                  <CheckCheck className="w-4 h-4" />
-                  Marcar {unpaidItems.length === occurrences.length ? 'todos' : `${unpaidItems.length} pendientes`} como completados
-                </button>
-              </div>
-            )}
-
-            {occurrences.length > 0 && (
-              <div
-                className="max-h-[48vh] overflow-y-auto mb-4 rounded-[20px] divide-y"
-                style={{
-                  background: 'var(--bg-surface-elevated)',
-                  border: '1px solid var(--border-subtle)',
-                }}
-              >
                 {occurrences.map((occ) => {
                   const rowKey = `${occ.entry.id}-${occ.dateStr}`
                   const isIncome = occ.entry.kind === 'income'
@@ -263,7 +223,9 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[11.5px] font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                              Monto real del {dateObj.getDate()} de {MONTHS_ES[dateObj.getMonth()].toLowerCase()}
+                              {dateObj
+                                ? `Monto real del ${dateObj.getDate()} de ${MONTHS_ES[dateObj.getMonth()].toLowerCase()}`
+                                : 'Monto real'}
                             </span>
                             {isBiweeklyDay31 && (
                               <button
@@ -348,21 +310,21 @@ export const DayDetailSheet: React.FC<DayDetailSheetProps> = ({
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => {
-                onClose()
-                onAddForDate(dateStr)
-              }}
-              className="w-full py-3.5 rounded-2xl font-semibold text-[14.5px] flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform text-zinc-950"
-              style={{ background: 'var(--accent-solid)' }}
-            >
-              <Plus className="w-4.5 h-4.5" strokeWidth={2.5} />
-              Agregar movimiento para el {dateObj.getDate()} de {MONTHS_ES[dateObj.getMonth()].toLowerCase()}
-            </button>
-          </motion.div>
-        </>
-      )}
-    </AnimatePresence>
+            {dateStr && dateObj && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose()
+                  onAddForDate(dateStr)
+                }}
+                className="w-full py-3.5 rounded-2xl font-semibold text-[14.5px] flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-transform text-zinc-950"
+                style={{ background: 'var(--accent-solid)' }}
+              >
+                <Plus className="w-4.5 h-4.5" strokeWidth={2.5} aria-hidden="true" />
+                Agregar movimiento para el {dateObj.getDate()} de {MONTHS_ES[dateObj.getMonth()].toLowerCase()}
+              </button>
+            )}
+      </div>
+    </BottomSheet>
   )
 }

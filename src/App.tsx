@@ -1,8 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { BarChart3, CalendarDays, ChevronDown, ListChecks, ListFilter, Lock, Plus, Search, ShieldCheck, Wallet } from 'lucide-react'
 import type { AppTab, CalendarFilter, EntryKind, OccurrenceItem, SortMode, SubscriptionEntry } from './types'
 import { APP_CONFIG, SubscriptionModel, recurrenceEngine, savingsPlannerService } from './core'
+import { sumLifestyleBudget, toLocalDateStr } from './lib/format'
+import { hapticSuccess, hapticTap } from './lib/haptics'
 import { useVault } from './hooks/useVault'
 import { AuthGate } from './components/AuthGate'
 import { AnimatedCounter } from './components/AnimatedCounter'
@@ -10,12 +12,21 @@ import { SpiralCalendar } from './components/SpiralCalendar'
 import { UpcomingList } from './components/UpcomingList'
 import { DayDetailSheet } from './components/DayDetailSheet'
 import { EntryModal } from './components/EntryModal'
-import { AllEntriesView } from './components/AllEntriesView'
-import { StatsView } from './components/StatsView'
-import { VaultSettingsView } from './components/VaultSettingsView'
 import { UndoToast, type UndoToastState } from './components/UndoToast'
 import { InfoTip } from './components/InfoTip'
-import { MoneySplitterSheet } from './components/MoneySplitterSheet'
+
+const AllEntriesView = lazy(() =>
+  import('./components/AllEntriesView').then((m) => ({ default: m.AllEntriesView }))
+)
+const StatsView = lazy(() =>
+  import('./components/StatsView').then((m) => ({ default: m.StatsView }))
+)
+const VaultSettingsView = lazy(() =>
+  import('./components/VaultSettingsView').then((m) => ({ default: m.VaultSettingsView }))
+)
+const MoneySplitterSheet = lazy(() =>
+  import('./components/MoneySplitterSheet').then((m) => ({ default: m.MoneySplitterSheet }))
+)
 
 export function App() {
   const {
@@ -96,6 +107,8 @@ export function App() {
       if (!target) return
       const wasPaid = target.paidDates.includes(dateStr)
       const isIncome = target.kind === 'income'
+      if (wasPaid) hapticTap()
+      else hapticSuccess()
       await togglePaid(entryId, dateStr)
       showToast(
         wasPaid
@@ -208,8 +221,7 @@ export function App() {
       const prevBalance = settings.currentBalance
       const prevUpdatedAt = settings.currentBalanceUpdatedAt
       const prevSavingsStart = settings.savingsStartDate
-      const today = new Date()
-      const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+      const todayStr = toLocalDateStr()
 
       const removedEntries = opts.clearPastOnceEntries
         ? entries.filter((e) => e.cycle === 'once' && e.startDate < todayStr)
@@ -744,12 +756,7 @@ export function App() {
                     viewMonth,
                     monthOccurrences
                   )
-                  const lifestyleTotal = settings.lifestyleBudget
-                    ? Math.max(0, settings.lifestyleBudget.groceries) +
-                      Math.max(0, settings.lifestyleBudget.transport) +
-                      Math.max(0, settings.lifestyleBudget.social) +
-                      Math.max(0, settings.lifestyleBudget.treats)
-                    : 0
+                  const lifestyleTotal = sumLifestyleBudget(settings.lifestyleBudget)
                   const monthNameLower = APP_CONFIG.monthsEs[viewMonth].toLowerCase()
 
                   if (baseGoal <= 0 && monthExtraSavings > 0) {
@@ -1068,58 +1075,64 @@ export function App() {
           )}
 
           {tab === 'list' && (
-            <AllEntriesView
-              entries={entries}
-              onEditEntry={openEditModal}
-              onToggleActive={handleToggleActive}
-              onDeleteEntry={handleDeleteEntry}
-              onAddNew={() => openAddModal()}
-            />
+            <Suspense fallback={<div className="rounded-[22px] p-8 text-center text-[13px] calendar-card-surface" style={{ color: 'var(--text-muted)' }}>Cargando movimientos...</div>}>
+              <AllEntriesView
+                entries={entries}
+                onEditEntry={openEditModal}
+                onToggleActive={handleToggleActive}
+                onDeleteEntry={handleDeleteEntry}
+                onAddNew={() => openAddModal()}
+              />
+            </Suspense>
           )}
 
           {tab === 'stats' && (
-            <StatsView
-              entries={entries}
-              currency={settings.currency}
-              monthlyBudget={settings.monthlyBudget ?? 0}
-              monthlySavingsGoal={settings.monthlySavingsGoal ?? 0}
-              savingsStartDate={settings.savingsStartDate}
-              lifestyleBudget={settings.lifestyleBudget}
-              onSaveLifestyleBudget={(lifestyleBudget) => updateSettings({ lifestyleBudget })}
-              onSaveSavingsStartDate={(savingsStartDate) => updateSettings({ savingsStartDate })}
-              onApplySavingsGoal={(monthlySavingsGoal) => {
-                updateSettings({ monthlySavingsGoal })
-                showToast(`Meta mensual actualizada: ${recurrenceEngine.formatMoney(monthlySavingsGoal, settings.currency)}`)
-              }}
-              onEditEntry={openEditModal}
-              onAddIncome={() => openAddModal(undefined, 'income')}
-              savedBalance={settings.currentBalance}
-              onOpenSplitter={() => setSplitterOpen(true)}
-            />
+            <Suspense fallback={<div className="rounded-[22px] p-8 text-center text-[13px] calendar-card-surface" style={{ color: 'var(--text-muted)' }}>Cargando estadísticas...</div>}>
+              <StatsView
+                entries={entries}
+                currency={settings.currency}
+                monthlyBudget={settings.monthlyBudget ?? 0}
+                monthlySavingsGoal={settings.monthlySavingsGoal ?? 0}
+                savingsStartDate={settings.savingsStartDate}
+                lifestyleBudget={settings.lifestyleBudget}
+                onSaveLifestyleBudget={(lifestyleBudget) => updateSettings({ lifestyleBudget })}
+                onSaveSavingsStartDate={(savingsStartDate) => updateSettings({ savingsStartDate })}
+                onApplySavingsGoal={(monthlySavingsGoal) => {
+                  updateSettings({ monthlySavingsGoal })
+                  showToast(`Meta mensual actualizada: ${recurrenceEngine.formatMoney(monthlySavingsGoal, settings.currency)}`)
+                }}
+                onEditEntry={openEditModal}
+                onAddIncome={() => openAddModal(undefined, 'income')}
+                savedBalance={settings.currentBalance}
+                onOpenSplitter={() => setSplitterOpen(true)}
+              />
+            </Suspense>
           )}
 
           {tab === 'vault' && (
-            <VaultSettingsView
-              email={vault.email}
-              mode={vault.mode}
-              envelope={vault.envelope}
-              entries={entries}
-              encryptedRows={encryptedRows}
-              settings={settings}
-              deviceRemembered={Boolean(vault.deviceRemembered)}
-              onToggleRememberDevice={setDeviceRemembered}
-              onUpdateSettings={updateSettings}
-              onChangePassphrase={changePassphrase}
-              onRegenerateRecovery={regenerateRecovery}
-              onExportBackup={exportBackup}
-              onImportBackup={importBackup}
-              onFreshStart={handleFreshStart}
-              onLockVault={() => {
-                setSelectedDateStr(null)
-                lockVault()
-              }}
-              onSignOut={signOut}
-            />
+            <Suspense fallback={<div className="rounded-[22px] p-8 text-center text-[13px] calendar-card-surface" style={{ color: 'var(--text-muted)' }}>Cargando bóveda...</div>}>
+              <VaultSettingsView
+                email={vault.email}
+                mode={vault.mode}
+                envelope={vault.envelope}
+                entries={entries}
+                encryptedRows={encryptedRows}
+                settings={settings}
+                deviceRemembered={Boolean(vault.deviceRemembered)}
+                onToggleRememberDevice={setDeviceRemembered}
+                onUpdateSettings={updateSettings}
+                onChangePassphrase={changePassphrase}
+                onRegenerateRecovery={regenerateRecovery}
+                onExportBackup={exportBackup}
+                onImportBackup={importBackup}
+                onFreshStart={handleFreshStart}
+                onLockVault={() => {
+                  setSelectedDateStr(null)
+                  lockVault()
+                }}
+                onSignOut={signOut}
+              />
+            </Suspense>
           )}
         </main>
       </div>
@@ -1199,25 +1212,27 @@ export function App() {
         onDuplicate={handleDuplicateEntry}
       />
 
-      <MoneySplitterSheet
-        open={splitterOpen}
-        onClose={() => setSplitterOpen(false)}
-        monthLabel={APP_CONFIG.monthsEs[viewMonth]}
-        pendingOutflows={pendingMonthOutflows}
-        currency={settings.currency}
-        savedBalance={settings.currentBalance}
-        lifestyleBudget={settings.lifestyleBudget}
-        monthlySavingsGoal={settings.monthlySavingsGoal ?? 0}
-        onSaveBalance={handleSaveBalance}
-        onMarkSelectedPaid={handleMarkSplitterPaid}
-        onMarkAlreadyPaid={(occ) => handleTogglePaid(occ.entry.id, occ.dateStr)}
-        onApplySavingsGoal={(monthlySavingsGoal) => {
-          updateSettings({ monthlySavingsGoal })
-          showToast(
-            `Meta de ahorro actualizada: ${recurrenceEngine.formatMoney(monthlySavingsGoal, settings.currency)}`
-          )
-        }}
-      />
+      <Suspense fallback={null}>
+        <MoneySplitterSheet
+          open={splitterOpen}
+          onClose={() => setSplitterOpen(false)}
+          monthLabel={APP_CONFIG.monthsEs[viewMonth]}
+          pendingOutflows={pendingMonthOutflows}
+          currency={settings.currency}
+          savedBalance={settings.currentBalance}
+          lifestyleBudget={settings.lifestyleBudget}
+          monthlySavingsGoal={settings.monthlySavingsGoal ?? 0}
+          onSaveBalance={handleSaveBalance}
+          onMarkSelectedPaid={handleMarkSplitterPaid}
+          onMarkAlreadyPaid={(occ) => handleTogglePaid(occ.entry.id, occ.dateStr)}
+          onApplySavingsGoal={(monthlySavingsGoal) => {
+            updateSettings({ monthlySavingsGoal })
+            showToast(
+              `Meta de ahorro actualizada: ${recurrenceEngine.formatMoney(monthlySavingsGoal, settings.currency)}`
+            )
+          }}
+        />
+      </Suspense>
 
       <UndoToast toast={toast} onDismiss={dismissToast} />
     </div>

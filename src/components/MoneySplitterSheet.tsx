@@ -1,13 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
 import {
   AlertTriangle,
   Check,
   CheckCheck,
-  RotateCcw,
   Sparkles,
   Wallet,
-  X,
 } from 'lucide-react'
 import type {
   CurrencyCode,
@@ -20,8 +17,11 @@ import {
   recurrenceEngine,
   type MoneyStrategyId,
 } from '../core'
+import { parseDecimalInput } from '../lib/format'
+import { hapticSuccess, hapticTap } from '../lib/haptics'
 import { EntryIcon } from './EntryIcon'
 import { InfoTip } from './InfoTip'
+import { BottomSheet, MoneyInput } from './ui'
 
 interface MoneySplitterSheetProps {
   open: boolean
@@ -82,26 +82,22 @@ export const MoneySplitterSheet: React.FC<MoneySplitterSheetProps> = ({
     setActiveStrategyId(lifestyleBudget ? 'lifestyle' : 'balanced')
   }, [open, savedBalance, pendingOutflows.length, lifestyleBudget])
 
-  const parsedBalance = useMemo(() => {
-    const cleaned = balanceInput.replace(/[^0-9.,]/g, '').replace(/,/g, '.')
-    const num = Number.parseFloat(cleaned)
-    return Number.isFinite(num) && num >= 0 ? num : 0
-  }, [balanceInput])
+  const parsedBalance = useMemo(() => parseDecimalInput(balanceInput) ?? 0, [balanceInput])
 
   const handleBalanceChange = (raw: string) => {
     setBalanceInput(raw)
-    const cleaned = raw.replace(/[^0-9.,]/g, '').replace(/,/g, '.')
-    if (!cleaned.trim()) {
+    if (!raw.trim()) {
       onSaveBalance(undefined)
       return
     }
-    const num = Number.parseFloat(cleaned)
-    if (Number.isFinite(num) && num >= 0) {
-      onSaveBalance(Math.round(num * 100) / 100)
+    const parsed = parseDecimalInput(raw)
+    if (parsed !== null) {
+      onSaveBalance(parsed)
     }
   }
 
   const toggleItem = (key: string) => {
+    hapticTap()
     setSelectedKeys((prev) => {
       const next = new Set(prev)
       if (next.has(key)) next.delete(key)
@@ -113,6 +109,7 @@ export const MoneySplitterSheet: React.FC<MoneySplitterSheetProps> = ({
   const allSelected = pendingOutflows.length > 0 && selectedKeys.size === pendingOutflows.length
 
   const toggleAll = () => {
+    hapticTap()
     if (allSelected) {
       setSelectedKeys(new Set())
     } else {
@@ -153,6 +150,7 @@ export const MoneySplitterSheet: React.FC<MoneySplitterSheetProps> = ({
     setApplyingPaid(true)
     try {
       await onMarkSelectedPaid(selectedItems, selectedTotal)
+      hapticSuccess()
       const nextBalance = Math.max(0, Math.round((parsedBalance - selectedTotal) * 100) / 100)
       setBalanceInput(nextBalance > 0 ? String(nextBalance) : '')
       onSaveBalance(nextBalance > 0 ? nextBalance : undefined)
@@ -169,125 +167,37 @@ export const MoneySplitterSheet: React.FC<MoneySplitterSheetProps> = ({
       : ''
 
   return (
-    <AnimatePresence>
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
-          {/* Backdrop */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="absolute inset-0 bg-black/65 backdrop-blur-sm"
-          />
-
-          {/* Bottom sheet */}
-          <motion.div
-            initial={{ y: '100%', opacity: 0.9 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: '100%', opacity: 0.9 }}
-            transition={{ type: 'spring', stiffness: 320, damping: 32 }}
-            className="relative w-full max-w-[460px] max-h-[90vh] flex flex-col rounded-t-[28px] sm:rounded-[28px] overflow-hidden border-t sm:border"
-            style={{
-              background: 'var(--bg-surface)',
-              borderColor: 'var(--border-strong)',
-            }}
-          >
-            {/* Grab bar */}
-            <div className="flex justify-center pt-2.5 pb-1 sm:hidden">
-              <div className="w-9 h-1 rounded-full bg-white/20" />
-            </div>
-
-            {/* Header */}
-            <div
-              className="flex items-center justify-between gap-3 px-4 py-3 border-b shrink-0"
-              style={{ borderColor: 'var(--border-subtle)' }}
-            >
-              <div className="min-w-0">
-                <h2
-                  className="text-[16px] font-bold flex items-center gap-1.5"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  <Wallet className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
-                  <span className="truncate">Distribuir mi dinero</span>
-                  <InfoTip
-                    title="Distribuir mi dinero"
-                    description="Escribe cuánto dinero tienes disponible hoy, marca los pagos pendientes que vas a cubrir y mira cuánto te queda libre junto con opciones sugeridas para distribuirlo."
-                    formula="Saldo actual − Pagos marcados = Sobrante"
-                  />
-                </h2>
-                <p className="text-[11.5px] truncate" style={{ color: 'var(--text-muted)' }}>
-                  Pagos pendientes de {monthLabel.toLowerCase()}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 cursor-pointer"
-                style={{ background: 'var(--bg-pill)', color: 'var(--text-secondary)' }}
-                aria-label="Cerrar"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Scrollable body */}
-            <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-4 pb-8">
-              {/* 1. Input de saldo actual */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2 px-0.5">
-                  <label
-                    htmlFor="current-balance-input"
-                    className="block text-[11px] font-bold uppercase tracking-wider"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    ¿Cuánto dinero tienes en total hoy?
-                  </label>
-                  {balanceInput.trim() !== '' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBalanceInput('')
-                        onSaveBalance(undefined)
-                      }}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer hover:underline shrink-0"
-                      style={{ color: 'var(--text-secondary)' }}
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      Reiniciar
-                    </button>
-                  )}
-                </div>
-                <div
-                  className="flex items-center gap-2 rounded-2xl px-3.5 h-[52px] border"
-                  style={{
-                    background: 'var(--bg-surface-elevated)',
-                    borderColor: parsedBalance > 0 ? 'var(--accent)' : 'var(--border-subtle)',
-                  }}
-                >
-                  <span className="text-[20px] font-bold" style={{ color: 'var(--text-muted)' }}>
-                    $
-                  </span>
-                  <input
-                    id="current-balance-input"
-                    type="number"
-                    inputMode="decimal"
-                    min="0"
-                    step="any"
-                    value={balanceInput}
-                    onChange={(e) => handleBalanceChange(e.target.value)}
-                    placeholder="0.00"
-                    className="w-full min-w-0 bg-transparent text-[24px] font-bold tabular-nums outline-none"
-                    style={{ color: 'var(--text-primary)' }}
-                  />
-                  <span
-                    className="text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0"
-                    style={{ background: 'var(--bg-pill)', color: 'var(--text-secondary)' }}
-                  >
-                    {currency}
-                  </span>
-                </div>
-              </div>
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title={
+        <>
+          <Wallet className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} aria-hidden="true" />
+          <span className="truncate">Distribuir mi dinero</span>
+        </>
+      }
+      titleBadge={
+        <InfoTip
+          title="Distribuir mi dinero"
+          description="Escribe cuánto dinero tienes disponible hoy, marca los pagos pendientes que vas a cubrir y mira cuánto te queda libre junto con opciones sugeridas para distribuirlo."
+          formula="Saldo actual − Pagos marcados = Sobrante"
+        />
+      }
+      subtitle={`Pagos pendientes de ${monthLabel.toLowerCase()}`}
+    >
+      {/* Scrollable body */}
+      <div className="flex-1 overflow-y-auto sheet-scroll px-4 py-3.5 space-y-4 pb-8">
+        <MoneyInput
+          label="¿Cuánto dinero tienes en total hoy?"
+          value={balanceInput}
+          onChange={handleBalanceChange}
+          currency={currency}
+          onReset={() => {
+            hapticTap()
+            setBalanceInput('')
+            onSaveBalance(undefined)
+          }}
+        />
 
               {/* 2. Resumen vivo: Tienes / Apartas / Te queda */}
               <div
@@ -617,10 +527,7 @@ export const MoneySplitterSheet: React.FC<MoneySplitterSheetProps> = ({
                   )}
                 </div>
               )}
-            </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+      </div>
+    </BottomSheet>
   )
 }

@@ -19,6 +19,7 @@ import {
 } from '../data/catalog'
 import { CURRENCY_CONFIG, CYCLE_LABELS, toDateStr } from '../lib/dates'
 import { EntryIcon } from './EntryIcon'
+import { ToggleSwitch } from './ui'
 
 interface EntryModalProps {
   open: boolean
@@ -256,6 +257,18 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     onClose()
   }
 
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, onClose])
+
   return (
     <AnimatePresence>
       {open && (
@@ -268,6 +281,9 @@ export const EntryModal: React.FC<EntryModalProps> = ({
             className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm"
           />
           <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={initialEntry ? 'Editar movimiento' : 'Nuevo movimiento'}
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
@@ -320,14 +336,14 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                   className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
                   style={{ color: 'var(--text-secondary)' }}
                 >
-                  <X className="w-4.5 h-4.5" />
+                  <X className="w-4.5 h-4.5" aria-hidden="true" />
                 </button>
               </div>
             </div>
 
             {/* Formulario: cuerpo con scroll + footer fijo */}
             <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-              <div className="flex-1 overflow-y-auto overflow-x-hidden px-5 py-4 space-y-4">
+              <div className="flex-1 overflow-y-auto overflow-x-hidden sheet-scroll px-5 py-4 space-y-4">
                 {/* Selector de tipo */}
                 <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl" style={{ background: 'var(--bg-pill)' }}>
                   {(['subscription', 'expense', 'income'] as EntryKind[]).map((k) => {
@@ -643,38 +659,18 @@ export const EntryModal: React.FC<EntryModalProps> = ({
 
                 {/* Toggle para gastos/ingresos únicos ya realizados */}
                 {cycle === 'once' && (
-                  <button
-                    type="button"
-                    onClick={() => setMarkAsPaid((v) => !v)}
-                    role="switch"
-                    aria-checked={markAsPaid}
-                    className="w-full rounded-2xl p-3 flex items-center justify-between gap-3 text-left cursor-pointer"
-                    style={{
-                      background: 'var(--bg-surface-elevated)',
-                      border: '1px solid var(--border-subtle)',
-                    }}
-                  >
-                    <div className="min-w-0">
-                      <div className="text-[12.5px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                        {isIncome ? '¿Ya lo recibiste?' : '¿Ya lo pagaste?'}
-                      </div>
-                      <div className="text-[11px] leading-snug" style={{ color: 'var(--text-muted)' }}>
-                        {isIncome
-                          ? 'Si ya te cayó, no aparecerá como pendiente.'
-                          : 'Si ya hiciste este gasto (ayer u hoy), no aparecerá como vencido ni se descontará otra vez.'}
-                      </div>
-                    </div>
-                    <span
-                      className={`w-11 h-6 rounded-full p-0.5 flex items-center shrink-0 transition-colors ${
-                        markAsPaid ? 'justify-end' : 'justify-start'
-                      }`}
-                      style={{
-                        background: markAsPaid ? 'var(--accent-solid)' : 'var(--bg-pill)',
-                      }}
-                    >
-                      <span className="w-5 h-5 rounded-full bg-white shadow-sm" />
-                    </span>
-                  </button>
+                  <ToggleSwitch
+                    checked={markAsPaid}
+                    onChange={setMarkAsPaid}
+                    bordered
+                    compact
+                    label={isIncome ? '¿Ya lo recibiste?' : '¿Ya lo pagaste?'}
+                    description={
+                      isIncome
+                        ? 'Si ya te cayó, no aparecerá como pendiente.'
+                        : 'Si ya hiciste este gasto (ayer u hoy), no aparecerá como vencido ni se descontará otra vez.'
+                    }
+                  />
                 )}
 
                 {/* Opciones rápidas para ingresos: único y ahorro directo */}
@@ -722,43 +718,16 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => setAddToSavings((v) => !v)}
-                      role="switch"
-                      aria-checked={addToSavings}
-                      className="w-full flex items-center justify-between gap-3 pt-2 border-t text-left cursor-pointer"
-                      style={{ borderColor: 'var(--border-subtle)' }}
-                    >
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <span
-                          className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 transition-colors"
-                          style={
-                            addToSavings
-                              ? { background: 'var(--accent-soft)', color: 'var(--accent)' }
-                              : { background: 'var(--bg-pill)', color: 'var(--text-muted)' }
-                          }
-                        >
-                          <PiggyBank className="w-4 h-4" />
-                        </span>
-                        <div className="min-w-0">
-                          <div className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                            Sumar directo al ahorro
-                          </div>
-                          <div className="text-[11px] leading-snug" style={{ color: 'var(--text-muted)' }}>
-                            Se aparta como extra para tu ahorro y no infla tu dinero para vivir.
-                          </div>
-                        </div>
-                      </div>
-                      <span
-                        className={`w-10 h-6 rounded-full p-0.5 shrink-0 transition-colors flex items-center ${
-                          addToSavings ? 'justify-end' : 'bg-black/20 dark:bg-white/15 justify-start'
-                        }`}
-                        style={addToSavings ? { background: 'var(--accent-solid)' } : undefined}
-                      >
-                        <span className="w-5 h-5 rounded-full bg-white shadow-sm" />
-                      </span>
-                    </button>
+                    <div className="pt-1 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                      <ToggleSwitch
+                        checked={addToSavings}
+                        onChange={setAddToSavings}
+                        compact
+                        icon={<PiggyBank className="w-4 h-4" />}
+                        label="Sumar directo al ahorro"
+                        description="Se aparta como extra para tu ahorro y no infla tu dinero para vivir."
+                      />
+                    </div>
                   </div>
                 )}
 
