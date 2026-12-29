@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Check,
   CheckCheck,
+  RotateCcw,
   Sparkles,
   Wallet,
   X,
@@ -234,13 +235,29 @@ export const MoneySplitterSheet: React.FC<MoneySplitterSheetProps> = ({
             <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-4 pb-8">
               {/* 1. Input de saldo actual */}
               <div className="space-y-2">
-                <label
-                  htmlFor="current-balance-input"
-                  className="block text-[11px] font-bold uppercase tracking-wider px-0.5"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  ¿Cuánto dinero tienes en total hoy?
-                </label>
+                <div className="flex items-center justify-between gap-2 px-0.5">
+                  <label
+                    htmlFor="current-balance-input"
+                    className="block text-[11px] font-bold uppercase tracking-wider"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    ¿Cuánto dinero tienes en total hoy?
+                  </label>
+                  {balanceInput.trim() !== '' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBalanceInput('')
+                        onSaveBalance(undefined)
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer hover:underline shrink-0"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      Reiniciar
+                    </button>
+                  )}
+                </div>
                 <div
                   className="flex items-center gap-2 rounded-2xl px-3.5 h-[52px] border"
                   style={{

@@ -199,6 +199,60 @@ export function App() {
     [settings.currentBalance, settings.currentBalanceUpdatedAt, settings.currency, saveEntry, updateSettings, showToast]
   )
 
+  const handleFreshStart = useCallback(
+    async (opts: {
+      newBalance?: number
+      resetSavingsStartToToday: boolean
+      clearPastOnceEntries: boolean
+    }) => {
+      const prevBalance = settings.currentBalance
+      const prevUpdatedAt = settings.currentBalanceUpdatedAt
+      const prevSavingsStart = settings.savingsStartDate
+      const today = new Date()
+      const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+
+      const removedEntries = opts.clearPastOnceEntries
+        ? entries.filter((e) => e.cycle === 'once' && e.startDate < todayStr)
+        : []
+
+      updateSettings({
+        currentBalance: opts.newBalance,
+        currentBalanceUpdatedAt: opts.newBalance !== undefined ? new Date().toISOString() : undefined,
+        ...(opts.resetSavingsStartToToday ? { savingsStartDate: todayStr } : {}),
+      })
+
+      for (const entry of removedEntries) {
+        await deleteEntry(entry.id)
+      }
+
+      showToast(
+        removedEntries.length > 0
+          ? `Reinicio listo (${removedEntries.length} únicos limpios). Pagos fijos intactos.`
+          : 'Reinicio listo. Tus pagos recurrentes siguen intactos.',
+        () => {
+          updateSettings({
+            currentBalance: prevBalance,
+            currentBalanceUpdatedAt: prevUpdatedAt,
+            savingsStartDate: prevSavingsStart,
+          })
+          if (removedEntries.length > 0) {
+            Promise.all(removedEntries.map((snap) => saveEntry(snap))).catch(() => {})
+          }
+        }
+      )
+    },
+    [
+      settings.currentBalance,
+      settings.currentBalanceUpdatedAt,
+      settings.savingsStartDate,
+      entries,
+      updateSettings,
+      deleteEntry,
+      saveEntry,
+      showToast,
+    ]
+  )
+
   const handleToggleActive = useCallback(
     async (entryId: string) => {
       const target = entries.find((e) => e.id === entryId)
@@ -1059,6 +1113,7 @@ export function App() {
               onRegenerateRecovery={regenerateRecovery}
               onExportBackup={exportBackup}
               onImportBackup={importBackup}
+              onFreshStart={handleFreshStart}
               onLockVault={() => {
                 setSelectedDateStr(null)
                 lockVault()

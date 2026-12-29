@@ -15,6 +15,7 @@ import {
   LogOut,
   Moon,
   Palette,
+  RotateCcw,
   ShieldCheck,
   Smartphone,
   Sun,
@@ -61,6 +62,11 @@ interface VaultSettingsViewProps {
   onRegenerateRecovery: () => Promise<void>
   onExportBackup: () => void
   onImportBackup: (file: File) => Promise<number>
+  onFreshStart?: (opts: {
+    newBalance?: number
+    resetSavingsStartToToday: boolean
+    clearPastOnceEntries: boolean
+  }) => Promise<void>
   onLockVault: () => void
   onSignOut: () => void
 }
@@ -79,11 +85,17 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
   onRegenerateRecovery,
   onExportBackup,
   onImportBackup,
+  onFreshStart,
   onLockVault,
   onSignOut,
 }) => {
   const [fingerprint, setFingerprint] = useState('...')
   const [inspectorOpen, setInspectorOpen] = useState(false)
+  const [freshOpen, setFreshOpen] = useState(false)
+  const [freshBalance, setFreshBalance] = useState('')
+  const [resetSavingsToday, setResetSavingsToday] = useState(true)
+  const [clearPastOnce, setClearPastOnce] = useState(false)
+  const [freshBusy, setFreshBusy] = useState(false)
   const [newPassOpen, setNewPassOpen] = useState(false)
   const [techDetailsOpen, setTechDetailsOpen] = useState(false)
   const [newPass, setNewPass] = useState('')
@@ -707,6 +719,43 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
         )}
       </div>
 
+      {/* Reinicio limpio (sin borrar pagos recurrentes) */}
+      {onFreshStart && (
+        <section>
+          <div className="text-[10.5px] font-bold tracking-wider px-1 mb-1.5" style={{ color: 'var(--text-muted)' }}>
+            REINICIO LIMPIO
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setFreshBalance(settings.currentBalance && settings.currentBalance > 0 ? String(settings.currentBalance) : '')
+              setResetSavingsToday(true)
+              setClearPastOnce(false)
+              setFreshOpen(true)
+            }}
+            className="w-full rounded-[22px] p-4 calendar-card-surface flex items-center justify-between gap-3 text-left cursor-pointer active:scale-[0.99] transition-transform"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span
+                className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0"
+                style={{ background: 'rgba(245, 158, 11, 0.14)', color: '#F59E0B' }}
+              >
+                <RotateCcw className="w-4.5 h-4.5" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-[14px] font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                  Reiniciar saldo y proyecciones
+                </div>
+                <p className="text-[11.5px] leading-snug mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  Coloca cuánto tienes hoy y empieza desde cero sin borrar tus pagos.
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
+          </button>
+        </section>
+      )}
+
       {/* Bloquear / Cerrar sesión */}
       <div className="grid grid-cols-2 gap-2.5 pt-1">
         <button
@@ -827,6 +876,178 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
             </motion.div>
           </>
         )}
+      </AnimatePresence>
+
+      {/* Modal Reiniciar saldo y proyecciones */}
+      <AnimatePresence>
+        {freshOpen && onFreshStart && (() => {
+          const today = new Date()
+          const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+          const pastOnceCount = entries.filter(
+            (e) => e.cycle === 'once' && e.startDate < todayStr
+          ).length
+          const parsedFresh = Number.parseFloat(freshBalance.replace(/[^0-9.,]/g, '').replace(/,/g, '.'))
+          const validFreshBalance = Number.isFinite(parsedFresh) && parsedFresh >= 0 ? Math.round(parsedFresh * 100) / 100 : undefined
+
+          return (
+            <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => !freshBusy && setFreshOpen(false)}
+                className="absolute inset-0 bg-black/65 backdrop-blur-sm"
+              />
+              <motion.div
+                initial={{ y: '100%', opacity: 0.9 }}
+                animate={{ y: 0, opacity: 1 }}
+                exit={{ y: '100%', opacity: 0.9 }}
+                transition={{ type: 'spring', stiffness: 320, damping: 32 }}
+                className="relative w-full max-w-[430px] rounded-t-[28px] sm:rounded-[28px] p-5 space-y-4 border-t sm:border"
+                style={{
+                  background: 'var(--bg-surface)',
+                  borderColor: 'var(--border-strong)',
+                }}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-[16px] font-bold flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
+                      <RotateCcw className="w-4 h-4 text-amber-500" />
+                      Reiniciar y empezar de hoy
+                    </h3>
+                    <p className="text-[12px] mt-1 leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                      Tus suscripciones, pagos fijos e ingresos recurrentes <strong>se conservan intactos</strong>.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFreshOpen(false)}
+                    className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 cursor-pointer"
+                    style={{ background: 'var(--bg-pill)', color: 'var(--text-secondary)' }}
+                    aria-label="Cerrar"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider px-0.5" style={{ color: 'var(--text-muted)' }}>
+                    ¿Cuánto dinero tienes hoy? (opcional)
+                  </label>
+                  <div
+                    className="flex items-center gap-2 rounded-2xl px-3.5 h-[48px] border"
+                    style={{
+                      background: 'var(--bg-surface-elevated)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <span className="text-[18px] font-bold" style={{ color: 'var(--text-muted)' }}>$</span>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step="any"
+                      value={freshBalance}
+                      onChange={(e) => setFreshBalance(e.target.value)}
+                      placeholder="0.00"
+                      className="w-full min-w-0 bg-transparent text-[20px] font-bold tabular-nums outline-none"
+                      style={{ color: 'var(--text-primary)' }}
+                    />
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0" style={{ background: 'var(--bg-pill)', color: 'var(--text-secondary)' }}>
+                      {settings.currency}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl overflow-hidden divide-y border" style={{ background: 'var(--bg-surface-elevated)', borderColor: 'var(--border-subtle)' }}>
+                  <button
+                    type="button"
+                    onClick={() => setResetSavingsToday((v) => !v)}
+                    role="switch"
+                    aria-checked={resetSavingsToday}
+                    className="w-full flex items-center justify-between gap-3 px-3.5 py-3 text-left cursor-pointer"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        Iniciar ahorro desde hoy
+                      </div>
+                      <div className="text-[11px] leading-snug" style={{ color: 'var(--text-muted)' }}>
+                        Evita que días anteriores sin registros afecten tu meta del mes.
+                      </div>
+                    </div>
+                    <span
+                      className={`w-11 h-6 rounded-full p-0.5 flex items-center shrink-0 transition-colors ${resetSavingsToday ? 'justify-end' : 'justify-start'}`}
+                      style={{ background: resetSavingsToday ? 'var(--accent-solid)' : 'var(--bg-pill)' }}
+                    >
+                      <span className="w-5 h-5 rounded-full bg-white shadow-sm" />
+                    </span>
+                  </button>
+
+                  {pastOnceCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setClearPastOnce((v) => !v)}
+                      role="switch"
+                      aria-checked={clearPastOnce}
+                      className="w-full flex items-center justify-between gap-3 px-3.5 py-3 text-left cursor-pointer"
+                      style={{ borderColor: 'var(--border-subtle)' }}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                          Limpiar {pastOnceCount} {pastOnceCount === 1 ? 'gasto único pasado' : 'gastos únicos pasados'}
+                        </div>
+                        <div className="text-[11px] leading-snug" style={{ color: 'var(--text-muted)' }}>
+                          No borra suscripciones, pagos fijos ni ingresos recurrentes.
+                        </div>
+                      </div>
+                      <span
+                        className={`w-11 h-6 rounded-full p-0.5 flex items-center shrink-0 transition-colors ${clearPastOnce ? 'justify-end' : 'justify-start'}`}
+                        style={{ background: clearPastOnce ? 'var(--accent-solid)' : 'var(--bg-pill)' }}
+                      >
+                        <span className="w-5 h-5 rounded-full bg-white shadow-sm" />
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setFreshOpen(false)}
+                    disabled={freshBusy}
+                    className="h-[44px] rounded-2xl text-[13px] font-semibold cursor-pointer"
+                    style={{ background: 'var(--bg-pill)', color: 'var(--text-primary)' }}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={freshBusy}
+                    onClick={async () => {
+                      setFreshBusy(true)
+                      try {
+                        await onFreshStart({
+                          newBalance: freshBalance.trim() === '' ? undefined : validFreshBalance,
+                          resetSavingsStartToToday: resetSavingsToday,
+                          clearPastOnceEntries: clearPastOnce,
+                        })
+                        setFreshOpen(false)
+                        flash('Reinicio aplicado. Tus pagos recurrentes siguen intactos.')
+                      } finally {
+                        setFreshBusy(false)
+                      }
+                    }}
+                    className="h-[44px] rounded-2xl text-[13px] font-bold cursor-pointer text-zinc-950 active:scale-[0.98] transition-transform disabled:opacity-60"
+                    style={{ background: 'var(--accent-solid)' }}
+                  >
+                    {freshBusy ? 'Aplicando...' : 'Aplicar reinicio'}
+                  </button>
+                </div>
+              </motion.div>
+            </div>
+          )
+        })()}
       </AnimatePresence>
     </motion.div>
   )
