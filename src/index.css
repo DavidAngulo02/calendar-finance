@@ -11,8 +11,8 @@
   --border-subtle: rgba(15, 23, 42, 0.08);
   --border-strong: rgba(15, 23, 42, 0.14);
   --text-primary: #0a0b0e;
-  --text-secondary: #5f6572;
-  --text-muted: #98a0ae;
+  --text-secondary: #4e5563;
+  --text-muted: #646c7b;
   --ring-top: #e2e5ec;
   --ring-mid: #9ba2b0;
   --ring-bottom: #636976;
@@ -36,8 +36,8 @@
   --border-subtle: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.14);
   --text-primary: #f7f8fa;
-  --text-secondary: #98a0b3;
-  --text-muted: #5b6275;
+  --text-secondary: #a3abc0;
+  --text-muted: #80889e;
   --ring-top: #b8c0d4;
   --ring-mid: #4e5568;
   --ring-bottom: #1e212b;
