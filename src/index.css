@@ -236,3 +236,28 @@ li {
   -webkit-backdrop-filter: blur(22px) saturate(160%);
   border: 1px solid var(--border-subtle);
 }
+
+/* Native accessible progress bar (separate vendor pseudo-elements per CSS spec) */
+progress.cf-progress {
+  appearance: none;
+  border: 0 solid;
+  border-radius: 999px;
+  overflow: clip;
+  background: var(--bg-pill);
+}
+
+progress.cf-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.cf-progress::-webkit-progress-value {
+  background: var(--progress-bar-fill, var(--accent-solid));
+  border-radius: 999px;
+  transition: inline-size 0.3s ease-out;
+}
+
+progress.cf-progress::-moz-progress-bar {
+  background: var(--progress-bar-fill, var(--accent-solid));
+  border-radius: 999px;
+  transition: inline-size 0.3s ease-out;
+}

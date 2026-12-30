@@ -12,7 +12,13 @@ import {
   TrendingUp,
   Wallet,
 } from 'lucide-react'
-import type { CurrencyCode, LifestyleBudget, SubscriptionEntry, VaultSettings } from '../types'
+import type {
+  CurrencyCode,
+  LifestyleBudget,
+  SavingsGoal,
+  SubscriptionEntry,
+  VaultSettings,
+} from '../types'
 import {
   hybridAiService,
   recurrenceEngine,
@@ -24,6 +30,7 @@ import { sumLifestyleBudget } from '../lib/format'
 import { hapticTap } from '../lib/haptics'
 import { EntryIcon } from './EntryIcon'
 import { SmartSavingsCard } from './SmartSavingsCard'
+import { SavingsGoalsSection } from './SavingsGoalsSection'
 import { InfoTip } from './InfoTip'
 
 interface StatsViewProps {
@@ -37,6 +44,8 @@ interface StatsViewProps {
   onSaveLifestyleBudget?: (budget: LifestyleBudget) => void
   onSaveSavingsStartDate?: (dateStr: string | undefined) => void
   onApplySavingsGoal?: (monthlyGoal: number) => void
+  onSaveSavingsGoals?: (goals: SavingsGoal[]) => void
+  onSaveCategoryBudgets?: (budgets: Record<string, number>) => void
   onEditEntry: (id: string) => void
   onAddIncome?: () => void
   savedBalance?: number
@@ -66,12 +75,21 @@ export const StatsView: React.FC<StatsViewProps> = ({
   onSaveLifestyleBudget,
   onSaveSavingsStartDate,
   onApplySavingsGoal,
+  onSaveSavingsGoals,
+  onSaveCategoryBudgets,
   onEditEntry,
   onAddIncome,
   savedBalance,
   onOpenSplitter,
 }) => {
-  const stats = useMemo(() => statsService.compute(entries), [entries])
+  const stats = useMemo(
+    () =>
+      statsService.compute(entries, new Date(), {
+        baseCurrency: currency,
+        exchangeRates: vaultSettings?.exchangeRates,
+      }),
+    [entries, currency, vaultSettings?.exchangeRates]
+  )
   const [aiReport, setAiReport] = useState<MonthlySummaryReport | null>(null)
   const [aiBusy, setAiBusy] = useState(false)
   const subsShare = stats.subsSharePct
@@ -596,7 +614,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
       )}
       </div>
 
-      {/* Diagnóstico inteligente del mes (Híbrido: Chrome IA local / Cloud anónimo / Motor local) */}
+      {/* Diagnóstico inteligente del mes (100% local en tu dispositivo) */}
       {vaultSettings?.aiMode !== 'off' && (
         <div className="space-y-1.5">
           <div className="flex items-center justify-between px-1">
@@ -604,8 +622,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
               Resumen inteligente
             </span>
             <InfoTip
-              title="Diagnóstico Híbrido"
-              description="Analiza tus totales del mes directamente en tu dispositivo con Chrome Built-in AI o nuestro motor local. Si activaste IA en la nube en Bóveda, envía solo totales numéricos anónimos sin descripciones."
+              title="Diagnóstico 100% local"
+              description="Analiza tus totales del mes directamente en tu dispositivo con Chrome Built-in AI o nuestro motor financiero offline. Nada sale a la nube."
             />
           </div>
 
@@ -626,12 +644,8 @@ export const StatsView: React.FC<StatsViewProps> = ({
                     {aiReport
                       ? aiReport.engine === 'chrome-local'
                         ? 'Procesado 100% local en Chrome'
-                        : aiReport.engine === 'cloud-gemini'
-                          ? 'Gemini Cloud · Solo totales anónimos'
-                          : 'Motor financiero local'
-                      : vaultSettings?.aiCloudEnabled
-                        ? 'Híbrido activo · Local + Gemini anónimo'
-                        : '100% privado en tu dispositivo'}
+                        : 'Motor financiero local'
+                      : '100% privado en tu dispositivo'}
                   </div>
                 </div>
               </div>
@@ -645,6 +659,13 @@ export const StatsView: React.FC<StatsViewProps> = ({
                 {aiBusy ? 'Analizando…' : aiReport ? 'Actualizar' : 'Analizar mes'}
               </button>
             </div>
+
+            {stats.convertedFromCount > 0 && (
+              <p className="text-[11px] rounded-xl px-2.5 py-1.5" style={{ background: 'var(--bg-surface-elevated)', color: 'var(--text-secondary)' }}>
+                Incluye {stats.convertedFromCount}{' '}
+                {stats.convertedFromCount === 1 ? 'movimiento convertido' : 'movimientos convertidos'} a {currency} con tus tasas de cambio.
+              </p>
+            )}
 
             {aiReport && (
               <div className="space-y-2 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
@@ -671,6 +692,16 @@ export const StatsView: React.FC<StatsViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* Metas separadas de ahorro y topes por categoría (sobres) */}
+      <SavingsGoalsSection
+        currency={currency}
+        goals={vaultSettings?.savingsGoals ?? []}
+        categorySpend={stats.currMonthCategorySpend}
+        categoryBudgets={vaultSettings?.categoryBudgets ?? {}}
+        onSaveGoals={onSaveSavingsGoals}
+        onSaveCategoryBudgets={onSaveCategoryBudgets}
+      />
 
       {/* Comparativa mes actual vs mes anterior */}
       <div className="space-y-1.5">

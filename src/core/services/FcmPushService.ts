@@ -1,5 +1,5 @@
 import { APP_CONFIG } from '../config/app.config'
-import { supabase } from '../../lib/supabase'
+import { isSupabaseConfigured, supabase } from '../../lib/supabase'
 
 export interface PushStatusInfo {
   supported: boolean
@@ -20,8 +20,8 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
 }
 
 /**
- * Servicio Zero-Knowledge para suscripción a Web Push / Firebase Cloud Messaging (FCM).
- * El servidor solo almacena el endpoint de Push para despertar recordatorios sin datos sensibles.
+ * Servicio Zero-Knowledge para suscripción a Web Push usando Supabase directamente (sin Google Cloud).
+ * La tabla public.push_subscriptions solo almacena el endpoint Push y llaves de transporte del navegador.
  */
 export class FcmPushService {
   public getVapidPublicKey(): string {
@@ -59,7 +59,7 @@ export class FcmPushService {
     return { supported, permission, hasSubscription, vapidConfigured }
   }
 
-  public async subscribe(proxyUrl?: string): Promise<{
+  public async subscribe(reminderHour = 9): Promise<{
     ok: boolean
     syncedToServer: boolean
     message: string
@@ -89,7 +89,7 @@ export class FcmPushService {
       return {
         ok: true,
         syncedToServer: false,
-        message: 'Alertas locales activas. Falta VITE_FIREBASE_VAPID_KEY para Push con app cerrada.',
+        message: 'Alertas locales activas. Agrega VITE_FIREBASE_VAPID_KEY en Vercel para Push en Supabase.',
       }
     }
 
@@ -111,40 +111,54 @@ export class FcmPushService {
       const serialized = sub.toJSON()
       localStorage.setItem(APP_CONFIG.storageKeys.fcmSubscription, JSON.stringify(serialized))
 
-      const cleanProxy = proxyUrl?.trim().replace(/\/+$/, '')
-      if (!cleanProxy) {
+      if (!isSupabaseConfigured || !supabase) {
         return {
           ok: true,
           syncedToServer: false,
-          message: 'Suscripción Push lista en el dispositivo; conecta Cloud Run para envíos programados.',
+          message: 'Suscripción Push lista en el dispositivo; conecta Supabase para envíos diarios.',
         }
       }
 
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-      if (supabase) {
-        const { data } = await supabase.auth.getSession()
-        if (data.session?.access_token) {
-          headers.Authorization = `Bearer ${data.session.access_token}`
+      const { data: userData } = await supabase.auth.getUser()
+      const endpoint = serialized.endpoint
+      const p256dh = serialized.keys?.p256dh
+      const auth = serialized.keys?.auth
+      if (!userData.user || !endpoint || !p256dh || !auth) {
+        return {
+          ok: true,
+          syncedToServer: false,
+          message: 'Suscripción guardada en el dispositivo; inicia sesión en Supabase para sincronizarla.',
         }
       }
 
-      const res = await fetch(`${cleanProxy}/api/push/register`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ subscription: serialized }),
-      })
+      const timezone =
+        Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Mexico_City'
 
-      return res.ok
-        ? {
-            ok: true,
-            syncedToServer: true,
-            message: 'Push en segundo plano (FCM/Web Push) activado y sincronizado.',
-          }
-        : {
-            ok: true,
-            syncedToServer: false,
-            message: 'Push guardado en dispositivo, pero el proxy aún no responde.',
-          }
+      const { error } = await supabase.from('push_subscriptions').upsert(
+        {
+          user_id: userData.user.id,
+          endpoint,
+          p256dh,
+          auth,
+          reminder_hour: Math.max(0, Math.min(23, Math.round(reminderHour))),
+          timezone,
+        },
+        { onConflict: 'endpoint' }
+      )
+
+      if (error) {
+        return {
+          ok: true,
+          syncedToServer: false,
+          message: 'Push listo localmente. Ejecuta la tabla push_subscriptions en Supabase para activarlo.',
+        }
+      }
+
+      return {
+        ok: true,
+        syncedToServer: true,
+        message: 'Push en segundo plano guardado en Supabase (100% Zero-Knowledge).',
+      }
     } catch {
       return {
         ok: false,
@@ -155,14 +169,30 @@ export class FcmPushService {
   }
 
   public async unsubscribe(): Promise<void> {
+    let endpoint: string | undefined
+    try {
+      const raw = localStorage.getItem(APP_CONFIG.storageKeys.fcmSubscription)
+      if (raw) endpoint = (JSON.parse(raw) as { endpoint?: string }).endpoint
+    } catch {
+      // Ignorar
+    }
     localStorage.removeItem(APP_CONFIG.storageKeys.fcmSubscription)
+
+    if (endpoint && isSupabaseConfigured && supabase) {
+      try {
+        await supabase.from('push_subscriptions').delete().eq('endpoint', endpoint)
+      } catch {
+        // Ignorar errores de limpieza remota
+      }
+    }
+
     if (!this.isPushSupported()) return
     try {
       const reg = await navigator.serviceWorker.getRegistration()
       const sub = await reg?.pushManager.getSubscription()
       await sub?.unsubscribe()
     } catch {
-      // Ignore cleanup errors
+      // Ignorar
     }
   }
 }

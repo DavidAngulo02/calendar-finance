@@ -117,3 +117,48 @@ drop trigger if exists trg_encrypted_entries_updated_at on public.encrypted_entr
 create trigger trg_encrypted_entries_updated_at
   before update on public.encrypted_entries
   for each row execute function public.handle_updated_at();
+
+-- ----------------------------------------------------------------------------
+-- 4. Suscripciones Web Push (Zero-Knowledge — sin montos ni nombres)
+--    Solo guarda el endpoint Push y llaves criptográficas de transporte del
+--    navegador para enviar pings genéricos de recordatorio desde Supabase.
+-- ----------------------------------------------------------------------------
+create table if not exists public.push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  reminder_hour smallint not null default 9 check (reminder_hour between 0 and 23),
+  timezone text not null default 'America/Mexico_City',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_push_subscriptions_user
+  on public.push_subscriptions (user_id);
+
+alter table public.push_subscriptions enable row level security;
+
+create policy "push_subscriptions_select_own"
+  on public.push_subscriptions for select
+  using ((select auth.uid()) = user_id);
+
+create policy "push_subscriptions_insert_own"
+  on public.push_subscriptions for insert
+  with check ((select auth.uid()) = user_id);
+
+create policy "push_subscriptions_update_own"
+  on public.push_subscriptions for update
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+create policy "push_subscriptions_delete_own"
+  on public.push_subscriptions for delete
+  using ((select auth.uid()) = user_id);
+
+drop trigger if exists trg_push_subscriptions_updated_at on public.push_subscriptions;
+create trigger trg_push_subscriptions_updated_at
+  before update on public.push_subscriptions
+  for each row execute function public.handle_updated_at();
+

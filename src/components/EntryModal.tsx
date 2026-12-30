@@ -45,6 +45,7 @@ interface EntryModalProps {
   defaultCurrency: CurrencyCode
   defaultReminderDays: number
   vaultSettings?: Partial<VaultSettings>
+  autoFocusQuickAdd?: boolean
   onClose: () => void
   onSave: (entry: SubscriptionEntry) => void
   onDelete?: (entryId: string) => void
@@ -59,6 +60,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   defaultCurrency,
   defaultReminderDays,
   vaultSettings,
+  autoFocusQuickAdd = false,
   onClose,
   onSave,
   onDelete,
@@ -66,6 +68,7 @@ export const EntryModal: React.FC<EntryModalProps> = ({
 }) => {
   const dragControls = useDragControls()
   const quickInputId = useId()
+  const quickInputRef = useRef<HTMLInputElement>(null)
   const receiptInputRef = useRef<HTMLInputElement>(null)
   const stopVoiceRef = useRef<(() => void) | null>(null)
   const [kind, setKind] = useState<EntryKind>(defaultKind)
@@ -172,7 +175,10 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       setMarkAsPaid(nextDate <= toDateStr(new Date()))
       setActive(true)
     }
-  }, [open, initialEntry, defaultDateStr, defaultKind, defaultCurrency, defaultReminderDays])
+    if (open && !initialEntry && autoFocusQuickAdd) {
+      window.setTimeout(() => quickInputRef.current?.focus(), 180)
+    }
+  }, [open, initialEntry, defaultDateStr, defaultKind, defaultCurrency, defaultReminderDays, autoFocusQuickAdd])
 
   const applyParsedQuickEntry = (parsed: ParsedQuickEntry) => {
     setKind(parsed.kind)
@@ -193,8 +199,8 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     const engineLabel =
       parsed.engine === 'chrome-local'
         ? 'Chrome IA local'
-        : parsed.engine === 'cloud-gemini'
-          ? 'Gemini Cloud'
+        : parsed.engine === 'local-ocr'
+          ? 'OCR local'
           : 'Motor local'
     const amountPreview = parsed.amount !== null ? ` · $${parsed.amount}` : ''
     const paidTag = parsed.cycle === 'once' && parsed.markAsPaid ? ' · Ya pagado' : ''
@@ -264,9 +270,13 @@ export const EntryModal: React.FC<EntryModalProps> = ({
     if (!file || quickBusy) return
     hapticTap()
     setQuickBusy(true)
-    setQuickStatus({ tone: 'info', message: 'Leyendo ticket o captura…' })
+    setQuickStatus({ tone: 'info', message: 'Preparando ticket en tu dispositivo…' })
     try {
-      const result = await hybridAiService.parseReceiptImage(file, effectiveSettings)
+      const result = await hybridAiService.parseReceiptImage(
+        file,
+        effectiveSettings,
+        (statusText) => setQuickStatus({ tone: 'info', message: statusText })
+      )
       if (result.entry) {
         applyParsedQuickEntry(result.entry)
         hapticSuccess()
@@ -522,12 +532,13 @@ export const EntryModal: React.FC<EntryModalProps> = ({
                         className="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0"
                         style={{ background: 'var(--bg-pill)', color: 'var(--text-muted)' }}
                       >
-                        {effectiveSettings.aiCloudEnabled ? 'Híbrido (Local + Nube)' : 'Local privado'}
+                        100% local · OCR
                       </span>
                     </div>
 
                     <div className="flex items-center gap-1.5 min-w-0">
                       <input
+                        ref={quickInputRef}
                         id={quickInputId}
                         name="quickAdd"
                         type="text"

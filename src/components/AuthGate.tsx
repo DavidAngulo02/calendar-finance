@@ -8,28 +8,32 @@ import {
   Download,
   Eye,
   EyeOff,
+  Fingerprint,
   KeyRound,
   Lock,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
 import type { EncryptedEnvelope, VaultMode } from '../types'
-import { cryptoEngine, vaultService } from '../core'
+import { biometricAuthService, cryptoEngine, vaultService, type QuickUnlockMethod } from '../core'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import { ToggleSwitch } from './ui'
 
 interface AuthGateProps {
   mode: 'needs_auth' | 'reset_password' | 'needs_vault_setup' | 'locked' | 'recovery_reveal'
   email?: string
+  userId?: string
   vaultMode?: VaultMode
   envelope?: EncryptedEnvelope
   recoveryKey?: string
+  quickUnlockMethod?: QuickUnlockMethod
   initialError?: string
   onAuthSuccess?: () => void
   onEnterDemo?: () => Promise<void>
   onPasswordResetSuccess?: () => void
   onSetupVault?: (passphrase: string, includeDemos: boolean, rememberDevice: boolean) => Promise<void>
   onUnlock?: (passphrase: string, rememberDevice: boolean) => Promise<void>
+  onQuickUnlock?: () => Promise<void>
   onUnlockWithRecovery?: (
     recoveryKey: string,
     newPassphrase: string,
@@ -43,14 +47,17 @@ interface AuthGateProps {
 export const AuthGate: React.FC<AuthGateProps> = ({
   mode,
   email,
+  userId,
   vaultMode,
   recoveryKey,
+  quickUnlockMethod = 'none',
   initialError,
   onAuthSuccess,
   onEnterDemo,
   onPasswordResetSuccess,
   onSetupVault,
   onUnlock,
+  onQuickUnlock,
   onUnlockWithRecovery,
   onConfirmRecoverySaved,
   onSignOut,
@@ -68,6 +75,8 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   const [rememberDevice, setRememberDevice] = useState(true)
   const [usingRecovery, setUsingRecovery] = useState(false)
   const [recoveryInput, setRecoveryInput] = useState('')
+  const [pinInput, setPinInput] = useState('')
+  const [preferPassphrase, setPreferPassphrase] = useState(false)
   const [copied, setCopied] = useState(false)
   const [savedChecked, setSavedChecked] = useState(false)
   const [confirmResetLocal, setConfirmResetLocal] = useState(false)
@@ -665,86 +674,185 @@ export const AuthGate: React.FC<AuthGateProps> = ({
 
         {/* 4. DESBLOQUEAR BÓVEDA */}
         {mode === 'locked' && (
-          <form onSubmit={handleUnlockSubmit} className="space-y-3">
+          <div className="space-y-3">
             {email && (
               <p className="text-center text-[12px]" style={{ color: 'var(--text-muted)' }}>
                 Bóveda de <span className="font-medium text-[var(--text-secondary)]">{email}</span>
               </p>
             )}
 
-            {usingRecovery ? (
-              <>
-                <input
-                  type="text"
-                  required
-                  value={recoveryInput}
-                  onChange={(e) => setRecoveryInput(e.target.value)}
-                  placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
-                  className={`${inputClass} font-mono text-[13px] uppercase text-center`}
-                  style={inputStyle}
-                />
-                <input
-                  type="password"
-                  required
-                  value={passphrase}
-                  onChange={(e) => setPassphrase(e.target.value)}
-                  placeholder="Nueva frase maestra (mín. 8 chars)"
-                  className={inputClass}
-                  style={inputStyle}
-                />
-              </>
-            ) : (
-              <div className="relative">
-                <input
-                  type={showPass ? 'text' : 'password'}
-                  required
-                  autoFocus
-                  value={passphrase}
-                  onChange={(e) => setPassphrase(e.target.value)}
-                  placeholder="Frase maestra para descifrar"
-                  className={`${inputClass} pr-11`}
-                  style={inputStyle}
-                />
+            {quickUnlockMethod === 'biometric' && !preferPassphrase && !usingRecovery && userId && onQuickUnlock ? (
+              <div className="space-y-3">
                 <button
                   type="button"
-                  onClick={() => setShowPass((v) => !v)}
-                  aria-label={showPass ? 'Ocultar frase' : 'Mostrar frase'}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-full opacity-60 hover:opacity-100 cursor-pointer"
+                  disabled={busy}
+                  onClick={async () => {
+                    setError('')
+                    setBusy(true)
+                    try {
+                      const ok = await biometricAuthService.verifyBiometric(userId)
+                      if (!ok) {
+                        setError('Verificación biométrica cancelada o no reconocida.')
+                        return
+                      }
+                      await onQuickUnlock()
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : 'No se pudo desbloquear.')
+                    } finally {
+                      setBusy(false)
+                    }
+                  }}
+                  className="w-full h-[52px] rounded-2xl font-bold text-[14.5px] flex items-center justify-center gap-2 cursor-pointer text-zinc-950 active:scale-[0.98] transition-transform disabled:opacity-60"
+                  style={{ background: 'var(--accent-solid)' }}
                 >
-                  {showPass ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+                  <Fingerprint className="w-5 h-5" aria-hidden="true" />
+                  {busy ? 'Verificando…' : 'Desbloquear con Face ID / Huella'}
+                </button>
+                {error && <p className="text-[12px] text-rose-400 font-medium text-center">{error}</p>}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreferPassphrase(true)
+                    setError('')
+                  }}
+                  className="w-full text-[12px] font-medium cursor-pointer hover:underline py-1"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  Usar frase maestra en su lugar
                 </button>
               </div>
+            ) : quickUnlockMethod === 'pin' && !preferPassphrase && !usingRecovery && userId && onQuickUnlock ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault()
+                  setError('')
+                  setBusy(true)
+                  try {
+                    const ok = await biometricAuthService.verifyPin(userId, pinInput)
+                    if (!ok) {
+                      setError('PIN incorrecto. Intenta de nuevo.')
+                      return
+                    }
+                    await onQuickUnlock()
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : 'No se pudo desbloquear.')
+                  } finally {
+                    setBusy(false)
+                  }
+                }}
+                className="space-y-3"
+              >
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={6}
+                  autoFocus
+                  required
+                  value={pinInput}
+                  onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="Ingresa tu PIN (4–6 dígitos)"
+                  className={`${inputClass} text-center tracking-[0.45em] font-bold`}
+                  style={inputStyle}
+                />
+                {error && <p className="text-[12px] text-rose-400 font-medium text-center">{error}</p>}
+                <button
+                  type="submit"
+                  disabled={busy || pinInput.length < 4}
+                  className="w-full h-[46px] rounded-2xl font-bold text-[14.5px] cursor-pointer text-zinc-950 disabled:opacity-50"
+                  style={{ background: 'var(--accent-solid)' }}
+                >
+                  {busy ? 'Desbloqueando…' : 'Desbloquear con PIN'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreferPassphrase(true)
+                    setError('')
+                  }}
+                  className="w-full text-[12px] font-medium cursor-pointer hover:underline py-1"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  Usar frase maestra en su lugar
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleUnlockSubmit} className="space-y-3">
+                {usingRecovery ? (
+                  <>
+                    <input
+                      type="text"
+                      required
+                      value={recoveryInput}
+                      onChange={(e) => setRecoveryInput(e.target.value)}
+                      placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+                      className={`${inputClass} font-mono text-[13px] uppercase text-center`}
+                      style={inputStyle}
+                    />
+                    <input
+                      type="password"
+                      required
+                      value={passphrase}
+                      onChange={(e) => setPassphrase(e.target.value)}
+                      placeholder="Nueva frase maestra (mín. 8 chars)"
+                      className={inputClass}
+                      style={inputStyle}
+                    />
+                  </>
+                ) : (
+                  <div className="relative">
+                    <input
+                      type={showPass ? 'text' : 'password'}
+                      required
+                      autoFocus
+                      value={passphrase}
+                      onChange={(e) => setPassphrase(e.target.value)}
+                      placeholder="Frase maestra para descifrar"
+                      className={`${inputClass} pr-11`}
+                      style={inputStyle}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPass((v) => !v)}
+                      aria-label={showPass ? 'Ocultar frase' : 'Mostrar frase'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-full opacity-60 hover:opacity-100 cursor-pointer"
+                    >
+                      {showPass ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+                    </button>
+                  </div>
+                )}
+
+                <ToggleSwitch
+                  checked={rememberDevice}
+                  onChange={setRememberDevice}
+                  bordered
+                  compact
+                  label="Recordar este dispositivo"
+                  description="No volverá a pedir tu frase en este navegador."
+                />
+
+                {error && <p className="text-[12px] text-rose-400 font-medium px-0.5">{error}</p>}
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full h-[46px] rounded-2xl font-bold text-[14.5px] cursor-pointer active:scale-[0.98] transition-transform text-zinc-950 disabled:opacity-60"
+                  style={{ background: 'var(--accent-solid)' }}
+                >
+                  {busy
+                    ? 'Descifrando...'
+                    : usingRecovery
+                      ? 'Recuperar y cambiar frase'
+                      : 'Desbloquear bóveda'}
+                </button>
+              </form>
             )}
-
-            <ToggleSwitch
-              checked={rememberDevice}
-              onChange={setRememberDevice}
-              bordered
-              compact
-              label="Recordar este dispositivo"
-              description="No volverá a pedir tu frase en este navegador."
-            />
-
-            {error && <p className="text-[12px] text-rose-400 font-medium px-0.5">{error}</p>}
-
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full h-[46px] rounded-2xl font-bold text-[14.5px] cursor-pointer active:scale-[0.98] transition-transform text-zinc-950 disabled:opacity-60"
-              style={{ background: 'var(--accent-solid)' }}
-            >
-              {busy
-                ? 'Descifrando...'
-                : usingRecovery
-                  ? 'Recuperar y cambiar frase'
-                  : 'Desbloquear bóveda'}
-            </button>
 
             <div className="flex items-center justify-between pt-1 text-[12px]">
               <button
                 type="button"
                 onClick={() => {
                   setUsingRecovery((v) => !v)
+                  setPreferPassphrase(true)
                   setError('')
                 }}
                 className="cursor-pointer hover:underline"
@@ -783,7 +891,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 )
               )}
             </div>
-          </form>
+          </div>
         )}
       </motion.div>
     </div>

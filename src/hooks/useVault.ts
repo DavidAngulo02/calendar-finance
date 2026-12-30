@@ -8,7 +8,9 @@ import type {
 import {
   APP_CONFIG,
   SubscriptionModel,
+  biometricAuthService,
   cryptoEngine,
+  currencyService,
   notificationService,
   recurrenceEngine,
   vaultService,
@@ -86,9 +88,11 @@ export function useVault() {
       setVault({
         status: 'locked',
         email: result.email,
+        userId: result.userId,
         mode: result.mode,
         envelope: result.envelope,
         deviceRemembered: result.deviceRemembered,
+        quickUnlockMethod: result.quickUnlockMethod,
       })
     }
   }, [])
@@ -390,8 +394,34 @@ export function useVault() {
     [vault]
   )
 
+  const unlockWithTrustedDevice = useCallback(async () => {
+    if (vault.status !== 'locked' || !vault.userId) {
+      throw new Error('Usa tu frase maestra para desbloquear este dispositivo.')
+    }
+    const res = await vaultService.unlockTrustedDevice(vault.userId, vault.envelope)
+    setSettings(res.settings)
+    setEntries(res.entries)
+    setEncryptedRows(res.encryptedRows)
+    if (res.settings.notificationsEnabled) {
+      notificationService.evaluateDueEntries(res.entries).catch(() => {})
+    }
+    setVault({
+      status: 'unlocked',
+      email: vault.email,
+      mode: vault.mode,
+      userId: res.userId,
+      dek: res.dek,
+      envelope: res.envelope,
+      recoveryKeyJustCreated: null,
+      deviceRemembered: res.deviceRemembered,
+    })
+  }, [vault])
+
   const lockVault = useCallback(() => {
     if (vault.status !== 'unlocked') return
+    const lockedUserId = vault.userId
+    const quickMethod =
+      vault.mode === 'demo' ? 'none' : biometricAuthService.getConfiguredMethod(lockedUserId)
     setEntries([])
     setEncryptedRows([])
     if (vault.mode === 'demo') {
@@ -401,11 +431,30 @@ export function useVault() {
     setVault({
       status: 'locked',
       email: vault.email,
+      userId: lockedUserId,
       mode: vault.mode,
       envelope: vault.envelope,
       deviceRemembered: vault.deviceRemembered,
+      quickUnlockMethod: vault.deviceRemembered ? quickMethod : 'none',
     })
   }, [vault])
+
+  // Actualización silenciosa opcional de tipos de cambio públicos (sin datos del usuario)
+  useEffect(() => {
+    if (vault.status !== 'unlocked' || !settings.fxAutoRefresh) return
+    const last = settings.fxUpdatedAt ? Date.parse(settings.fxUpdatedAt) : 0
+    const twelveHoursMs = 12 * 60 * 60 * 1000
+    if (last && Date.now() - last < twelveHoursMs) return
+    currencyService
+      .fetchPublicRates()
+      .then(({ rates, updatedAt }) => {
+        updateSettings({ exchangeRates: rates, fxUpdatedAt: updatedAt })
+      })
+      .catch(() => {
+        // Mantiene tasas cacheadas/manuales offline
+      })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vault.status, settings.fxAutoRefresh])
 
   const signOut = useCallback(async () => {
     setEntries([])
@@ -448,6 +497,7 @@ export function useVault() {
     setupVault,
     enterDemoMode,
     unlockVault,
+    unlockWithTrustedDevice,
     recoverVault,
     saveEntry,
     deleteEntry,

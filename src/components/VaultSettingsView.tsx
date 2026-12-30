@@ -6,16 +6,19 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   Cpu,
   Database,
   Download,
   Eye,
   FileSpreadsheet,
+  Fingerprint,
   KeyRound,
   Lock,
   LogOut,
   Moon,
   Palette,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
   Smartphone,
@@ -37,17 +40,23 @@ import type {
 } from '../types'
 import {
   APP_CONFIG,
+  biometricAuthService,
   cryptoEngine,
   csvExportService,
+  currencyService,
   fcmPushService,
   hybridAiService,
   icsExportService,
   notificationService,
+  widgetSnapshotService,
   type HybridCapabilities,
   type PushStatusInfo,
+  type QuickUnlockMethod,
 } from '../core'
+import { csvImportService, type CsvImportResult } from '../core/services/CsvImportService'
 import { parseDecimalInput, toLocalDateStr } from '../lib/format'
 import { hapticSuccess, hapticTap } from '../lib/haptics'
+import { CsvImportSheet } from './CsvImportSheet'
 import { BottomSheet, MoneyInput, ToggleSwitch } from './ui'
 
 const ACCENT_OPTIONS: Array<{ id: AccentColor; label: string; hex: string }> = [
@@ -60,6 +69,7 @@ const ACCENT_OPTIONS: Array<{ id: AccentColor; label: string; hex: string }> = [
 
 interface VaultSettingsViewProps {
   email: string
+  userId?: string
   mode: VaultMode
   envelope: EncryptedEnvelope
   entries: SubscriptionEntry[]
@@ -68,6 +78,7 @@ interface VaultSettingsViewProps {
   deviceRemembered?: boolean
   onToggleRememberDevice?: (remember: boolean) => Promise<void>
   onUpdateSettings: (partial: Partial<VaultSettings>) => void
+  onBatchSaveEntries?: (entries: SubscriptionEntry[]) => Promise<void>
   onChangePassphrase: (newPassphrase: string) => Promise<void>
   onRegenerateRecovery: () => Promise<void>
   onExportBackup: () => void
@@ -83,6 +94,7 @@ interface VaultSettingsViewProps {
 
 export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
   email,
+  userId,
   mode,
   envelope,
   entries,
@@ -91,6 +103,7 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
   deviceRemembered = false,
   onToggleRememberDevice,
   onUpdateSettings,
+  onBatchSaveEntries,
   onChangePassphrase,
   onRegenerateRecovery,
   onExportBackup,
@@ -109,6 +122,8 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
   const [newPassOpen, setNewPassOpen] = useState(false)
   const [techDetailsOpen, setTechDetailsOpen] = useState(false)
   const [aiAdvancedOpen, setAiAdvancedOpen] = useState(false)
+  const [fxOpen, setFxOpen] = useState(false)
+  const [fxBusy, setFxBusy] = useState(false)
   const [newPass, setNewPass] = useState('')
   const [deviceBusy, setDeviceBusy] = useState(false)
   const [statusMsg, setStatusMsg] = useState('')
@@ -116,6 +131,12 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
   const [pushStatus, setPushStatus] = useState<PushStatusInfo | null>(null)
   const [aiCaps, setAiCaps] = useState<HybridCapabilities | null>(null)
   const [modelDownloadPct, setModelDownloadPct] = useState<number | null>(null)
+  const [quickMethod, setQuickMethod] = useState<QuickUnlockMethod>('none')
+  const [biometricAvailable, setBiometricAvailable] = useState(false)
+  const [pinSetupOpen, setPinSetupOpen] = useState(false)
+  const [pinDraft, setPinDraft] = useState('')
+  const [csvResult, setCsvResult] = useState<CsvImportResult | null>(null)
+  const [csvSheetOpen, setCsvSheetOpen] = useState(false)
 
   useEffect(() => {
     cryptoEngine.getVaultFingerprint(envelope).then(setFingerprint)
@@ -124,7 +145,14 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
   useEffect(() => {
     hybridAiService.getCapabilities(settings).then(setAiCaps).catch(() => {})
     fcmPushService.getStatus().then(setPushStatus).catch(() => {})
-  }, [settings.aiCloudEnabled, settings.aiMode, settings.aiProxyUrl])
+    biometricAuthService.isBiometricAvailable().then(setBiometricAvailable).catch(() => {})
+  }, [settings.aiMode])
+
+  useEffect(() => {
+    if (userId) {
+      setQuickMethod(biometricAuthService.getConfiguredMethod(userId))
+    }
+  }, [userId, deviceRemembered])
 
   const flash = (msg: string) => {
     setStatusMsg(msg)
@@ -277,6 +305,122 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
                 <span className="w-5 h-5 rounded-full bg-white shadow-sm" />
               </span>
             </button>
+          )}
+
+          {/* Desbloqueo rápido local (Face ID / Huella o PIN) en dispositivos recordados */}
+          {deviceRemembered && userId && mode !== 'demo' && (
+            <div className="px-4 py-3 space-y-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Fingerprint className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} aria-hidden="true" />
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                      Desbloqueo rápido local
+                    </div>
+                    <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      {quickMethod === 'biometric'
+                        ? 'Face ID / Huella activo al abrir'
+                        : quickMethod === 'pin'
+                          ? 'PIN rápido activo al abrir'
+                          : 'Opcional: protege tu bóveda en este equipo'}
+                    </div>
+                  </div>
+                </div>
+                {quickMethod !== 'none' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      biometricAuthService.disable(userId)
+                      setQuickMethod('none')
+                      flash('Desbloqueo rápido desactivado.')
+                    }}
+                    className="text-[11px] font-semibold text-rose-400 cursor-pointer shrink-0"
+                  >
+                    Quitar
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={!biometricAvailable}
+                  onClick={async () => {
+                    hapticTap()
+                    try {
+                      await biometricAuthService.enableBiometric(userId, email)
+                      setQuickMethod('biometric')
+                      setPinSetupOpen(false)
+                      hapticSuccess()
+                      flash('Biometría activada en este dispositivo.')
+                    } catch (err) {
+                      flash(err instanceof Error ? err.message : 'No se pudo activar la biometría.')
+                    }
+                  }}
+                  className="py-2 px-3 rounded-xl text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
+                  style={{
+                    background: quickMethod === 'biometric' ? 'var(--accent-soft)' : 'var(--bg-pill)',
+                    color: quickMethod === 'biometric' ? 'var(--accent)' : 'var(--text-primary)',
+                  }}
+                >
+                  <Fingerprint className="w-3.5 h-3.5" aria-hidden="true" />
+                  {biometricAvailable ? 'Face ID / Huella' : 'No disponible'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPinSetupOpen((v) => !v)}
+                  className="py-2 px-3 rounded-xl text-[12px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                  style={{
+                    background: quickMethod === 'pin' ? 'var(--accent-soft)' : 'var(--bg-pill)',
+                    color: quickMethod === 'pin' ? 'var(--accent)' : 'var(--text-primary)',
+                  }}
+                >
+                  <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                  {quickMethod === 'pin' ? 'Cambiar PIN' : 'Configurar PIN'}
+                </button>
+              </div>
+
+              {pinSetupOpen && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault()
+                    try {
+                      await biometricAuthService.enablePin(userId, pinDraft)
+                      setQuickMethod('pin')
+                      setPinDraft('')
+                      setPinSetupOpen(false)
+                      hapticSuccess()
+                      flash('PIN rápido guardado en este dispositivo.')
+                    } catch (err) {
+                      flash(err instanceof Error ? err.message : 'PIN inválido (usa 4 a 6 dígitos).')
+                    }
+                  }}
+                  className="flex items-center gap-2 pt-0.5"
+                >
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={pinDraft}
+                    onChange={(e) => setPinDraft(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="PIN de 4–6 dígitos"
+                    className="flex-1 min-w-0 h-[40px] px-3 rounded-xl text-[13px] tracking-widest outline-none"
+                    style={{
+                      background: 'var(--bg-surface-elevated)',
+                      border: '1px solid var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    className="px-3.5 h-[40px] rounded-xl text-[12px] font-bold text-zinc-950 cursor-pointer shrink-0"
+                    style={{ background: 'var(--accent-solid)' }}
+                  >
+                    Guardar
+                  </button>
+                </form>
+              )}
+            </div>
           )}
 
           {/* Acciones rápidas */}
@@ -495,6 +639,112 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
             </select>
           </div>
 
+          <div style={{ borderColor: 'var(--border-subtle)' }}>
+            <button
+              type="button"
+              onClick={() => setFxOpen((v) => !v)}
+              aria-expanded={fxOpen}
+              className="w-full flex items-center justify-between px-4 py-3 text-[13px] font-medium cursor-pointer"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <span>Tipos de cambio (multimoneda)</span>
+              <ChevronDown
+                className={`w-4 h-4 transition-transform duration-200 ${fxOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+            <AnimatePresence initial={false}>
+              {fxOpen && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.18 }}
+                  className="overflow-hidden"
+                >
+                  <div className="px-4 pb-4 space-y-2.5 text-[11.5px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span style={{ color: 'var(--text-muted)' }}>
+                        Base 1 USD ·{' '}
+                        {settings.fxUpdatedAt
+                          ? `Act. ${new Date(settings.fxUpdatedAt).toLocaleDateString('es-MX')}`
+                          : 'Offline por defecto'}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={fxBusy}
+                        onClick={async () => {
+                          hapticTap()
+                          setFxBusy(true)
+                          try {
+                            const { rates, updatedAt } = await currencyService.fetchPublicRates()
+                            onUpdateSettings({ exchangeRates: rates, fxUpdatedAt: updatedAt })
+                            hapticSuccess()
+                            flash('Tipos de cambio actualizados.')
+                          } catch {
+                            flash('Sin conexión a tasas públicas; se usan tus valores actuales.')
+                          } finally {
+                            setFxBusy(false)
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                        style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                      >
+                        <RefreshCw className={`w-3 h-3 ${fxBusy ? 'animate-spin' : ''}`} aria-hidden="true" />
+                        {fxBusy ? 'Actualizando…' : 'Actualizar'}
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      {(['MXN', 'EUR', 'COP', 'ARS', 'CLP', 'PEN', 'GBP'] as CurrencyCode[]).map((code) => {
+                        const resolved = currencyService.resolveRates(settings.exchangeRates)
+                        return (
+                          <div
+                            key={code}
+                            className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl"
+                            style={{ background: 'var(--bg-surface-elevated)' }}
+                          >
+                            <span className="font-bold text-[11.5px]" style={{ color: 'var(--text-primary)' }}>
+                              {code}
+                            </span>
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              step="0.01"
+                              min="0.01"
+                              aria-label={`Tasa ${code} por 1 USD`}
+                              value={resolved[code]}
+                              onChange={(e) => {
+                                const val = Number.parseFloat(e.target.value)
+                                if (Number.isFinite(val) && val > 0) {
+                                  onUpdateSettings({
+                                    exchangeRates: {
+                                      ...currencyService.resolveRates(settings.exchangeRates),
+                                      [code]: val,
+                                    },
+                                  })
+                                }
+                              }}
+                              className="w-20 text-right bg-transparent outline-none tabular-nums text-[12px] font-semibold"
+                              style={{ color: 'var(--text-primary)' }}
+                            />
+                          </div>
+                        )
+                      })}
+                    </div>
+
+                    <ToggleSwitch
+                      checked={Boolean(settings.fxAutoRefresh)}
+                      onChange={(checked) => onUpdateSettings({ fxAutoRefresh: checked })}
+                      compact
+                      label="Auto-actualizar al abrir"
+                      description="Consulta tasas públicas anónimas cada 12 horas."
+                    />
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
           <div className="flex items-center justify-between px-4 py-3" style={{ borderColor: 'var(--border-subtle)' }}>
             <span className="text-[13.5px] font-medium" style={{ color: 'var(--text-primary)' }}>
               La semana inicia en
@@ -626,10 +876,10 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
         </div>
       </section>
 
-      {/* IA HÍBRIDA Y PRIVACIDAD */}
+      {/* IA LOCAL Y PRIVACIDAD */}
       <section>
         <div className="text-[10.5px] font-bold tracking-wider px-1 mb-1.5" style={{ color: 'var(--text-muted)' }}>
-          IA HÍBRIDA Y PRIVACIDAD
+          IA LOCAL Y PRIVACIDAD
         </div>
         <div
           className="rounded-[22px] overflow-hidden divide-y"
@@ -646,10 +896,10 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
                 </span>
                 <div className="min-w-0">
                   <h3 className="text-[14.5px] font-bold truncate" style={{ color: 'var(--text-primary)' }}>
-                    Motor inteligente
+                    Motor local + OCR
                   </h3>
                   <p className="text-[11px] leading-snug" style={{ color: 'var(--text-muted)' }}>
-                    Chrome IA local primero + motor offline sin conexión.
+                    Todo corre en tu navegador (texto, voz, tickets con OCR). Cero datos en nube.
                   </p>
                 </div>
               </div>
@@ -660,30 +910,27 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
                 {aiCaps?.chromePromptApi === 'available'
                   ? 'Chrome IA lista'
                   : aiCaps?.chromePromptApi === 'downloadable'
-                    ? 'Modelo local disponible'
-                    : 'Motor offline'}
+                    ? 'Modelo disponible'
+                    : '100% local'}
               </span>
             </div>
 
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl" style={{ background: 'var(--bg-pill)' }}>
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl" style={{ background: 'var(--bg-pill)' }}>
               {(
                 [
-                  { id: 'hybrid', label: 'Híbrido' },
-                  { id: 'local_only', label: 'Solo local' },
+                  { id: 'local', label: 'Activo (local + OCR)' },
                   { id: 'off', label: 'Desactivada' },
                 ] as const satisfies Array<{ id: AiEngineMode; label: string }>
               ).map((opt) => {
-                const active = (settings.aiMode ?? 'hybrid') === opt.id
+                const currentMode = settings.aiMode === 'off' ? 'off' : 'local'
+                const active = currentMode === opt.id
                 return (
                   <button
                     key={opt.id}
                     type="button"
                     onClick={() => {
                       hapticTap()
-                      onUpdateSettings({
-                        aiMode: opt.id,
-                        ...(opt.id !== 'hybrid' ? { aiCloudEnabled: false } : {}),
-                      })
+                      onUpdateSettings({ aiMode: opt.id })
                     }}
                     className={`py-2 px-2 rounded-xl text-[12px] font-semibold cursor-pointer transition-colors ${
                       active
@@ -697,7 +944,7 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
               })}
             </div>
 
-            {aiCaps?.chromePromptApi === 'downloadable' && (settings.aiMode ?? 'hybrid') !== 'off' && (
+            {aiCaps?.chromePromptApi === 'downloadable' && settings.aiMode !== 'off' && (
               <button
                 type="button"
                 disabled={modelDownloadPct !== null}
@@ -729,23 +976,6 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
             )}
           </div>
 
-          {(settings.aiMode ?? 'hybrid') === 'hybrid' && (
-            <ToggleSwitch
-              checked={Boolean(settings.aiCloudEnabled)}
-              onChange={(checked) => {
-                hapticTap()
-                onUpdateSettings({ aiCloudEnabled: checked })
-                flash(
-                  checked
-                    ? 'IA en la nube activada (opt-in: solo fotos de tickets o totales anónimos).'
-                    : 'IA en la nube desactivada: 100% en tu dispositivo.'
-                )
-              }}
-              label="IA en la nube (Gemini · opt-in)"
-              description="Necesario para fotos de tickets en iPhone/móvil. Solo envía esa foto o totales anónimos; jamás tu bóveda."
-            />
-          )}
-
           <div style={{ borderColor: 'var(--border-subtle)' }}>
             <button
               type="button"
@@ -754,7 +984,7 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
               className="w-full flex items-center justify-between px-4 py-3 text-[12.5px] font-medium cursor-pointer"
               style={{ color: 'var(--text-secondary)' }}
             >
-              <span>Micro-proxy Cloud Run y estado del navegador</span>
+              <span>Capacidades del navegador</span>
               <ChevronDown
                 className={`w-4 h-4 transition-transform duration-200 ${aiAdvancedOpen ? 'rotate-180' : ''}`}
               />
@@ -768,7 +998,7 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
                   transition={{ duration: 0.18 }}
                   className="overflow-hidden"
                 >
-                  <div className="px-4 pb-4 space-y-2.5 text-[11.5px]">
+                  <div className="px-4 pb-4 text-[11.5px]">
                     <div
                       className="rounded-2xl p-3 grid grid-cols-2 gap-2"
                       style={{ background: 'var(--bg-surface-elevated)' }}
@@ -792,37 +1022,14 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
                         </div>
                       </div>
                       <div>
-                        <div style={{ color: 'var(--text-muted)' }}>Proxy Cloud Run</div>
+                        <div style={{ color: 'var(--text-muted)' }}>OCR local (tickets)</div>
                         <div
                           className="font-semibold"
-                          style={{ color: aiCaps?.cloudProxyConfigured ? 'var(--accent)' : 'var(--text-secondary)' }}
+                          style={{ color: aiCaps?.localOcrReady ? 'var(--accent)' : 'var(--text-secondary)' }}
                         >
-                          {aiCaps?.cloudProxyConfigured ? 'Configurado' : 'Pendiente URL'}
+                          {aiCaps?.localOcrReady ? 'Listo (WASM)' : 'No soportado'}
                         </div>
                       </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label
-                        htmlFor="ai-proxy-url-input"
-                        className="block text-[11px] font-medium"
-                        style={{ color: 'var(--text-secondary)' }}
-                      >
-                        URL de micro-proxy Cloud Run (opcional)
-                      </label>
-                      <input
-                        id="ai-proxy-url-input"
-                        type="url"
-                        value={settings.aiProxyUrl ?? ''}
-                        onChange={(e) => onUpdateSettings({ aiProxyUrl: e.target.value.trim() || undefined })}
-                        placeholder="https://calendar-finance-ai-xxxx.run.app"
-                        className="w-full h-[40px] px-3 rounded-xl text-[12.5px] font-mono outline-none"
-                        style={{
-                          background: 'var(--bg-surface-elevated)',
-                          border: '1px solid var(--border-subtle)',
-                          color: 'var(--text-primary)',
-                        }}
-                      />
                     </div>
                   </div>
                 </motion.div>
@@ -832,10 +1039,10 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
         </div>
       </section>
 
-      {/* RECORDATORIOS Y RESPALDOS */}
+      {/* RECORDATORIOS, WIDGETS Y RESPALDOS */}
       <section>
         <div className="text-[10.5px] font-bold tracking-wider px-1 mb-1.5" style={{ color: 'var(--text-muted)' }}>
-          RECORDATORIOS Y RESPALDOS
+          RECORDATORIOS, WIDGETS Y RESPALDOS
         </div>
         <div
           className="rounded-[22px] p-4 space-y-2.5"
@@ -865,8 +1072,7 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
           type="button"
           onClick={async () => {
             hapticTap()
-            const proxyUrl = hybridAiService.getProxyUrl(settings)
-            const res = await fcmPushService.subscribe(proxyUrl)
+            const res = await fcmPushService.subscribe(9)
             onUpdateSettings({ fcmPushEnabled: res.ok && res.syncedToServer })
             setPushStatus(await fcmPushService.getStatus())
             flash(res.message)
@@ -876,7 +1082,7 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
         >
           <span className="flex items-center gap-2.5">
             <Smartphone className="w-4 h-4 text-indigo-400" />
-            Push en segundo plano (FCM)
+            Push en segundo plano (Supabase)
           </span>
           <span
             className="text-[12px] font-semibold shrink-0"
@@ -892,6 +1098,28 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
                   ? 'Activar'
                   : 'Listo (falta VAPID)'}
           </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={async () => {
+            const snap = widgetSnapshotService.build(entries, settings)
+            try {
+              await navigator.clipboard.writeText(JSON.stringify(snap, null, 2))
+              hapticSuccess()
+              flash('JSON de widget copiado (listo para Scriptable iOS / KWGT Android).')
+            } catch {
+              flash('No se pudo copiar el JSON al portapapeles.')
+            }
+          }}
+          className="w-full flex items-center justify-between px-3.5 py-3 rounded-2xl cursor-pointer text-[13.5px] font-medium"
+          style={{ background: 'var(--bg-surface-elevated)', color: 'var(--text-primary)' }}
+        >
+          <span className="flex items-center gap-2.5">
+            <Copy className="w-4 h-4 text-amber-400" aria-hidden="true" />
+            Copiar JSON de widget (iOS / Android)
+          </span>
+          <ChevronRight className="w-4 h-4 opacity-45 shrink-0" />
         </button>
 
         <button
@@ -925,6 +1153,41 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
           </span>
           <Download className="w-4 h-4 opacity-50" />
         </button>
+
+        <label
+          className="w-full flex items-center justify-between px-3.5 py-3 rounded-2xl cursor-pointer text-[13.5px] font-medium"
+          style={{ background: 'var(--bg-surface-elevated)', color: 'var(--text-primary)' }}
+        >
+          <span className="flex items-center gap-2.5">
+            <Upload className="w-4 h-4 text-sky-400" aria-hidden="true" />
+            Importar estado de cuenta (.csv)
+          </span>
+          <span className="text-[11.5px] font-semibold" style={{ color: 'var(--accent)' }}>
+            Elegir
+          </span>
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            className="hidden"
+            onChange={async (e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              if (!file) return
+              try {
+                const text = await file.text()
+                const parsed = csvImportService.parse(text, entries, settings.currency)
+                if (parsed.candidates.length === 0) {
+                  flash('No se encontraron movimientos válidos en el CSV.')
+                  return
+                }
+                setCsvResult(parsed)
+                setCsvSheetOpen(true)
+              } catch (err) {
+                flash(err instanceof Error ? err.message : 'No se pudo leer el archivo CSV.')
+              }
+            }}
+          />
+        </label>
 
         <div className="grid grid-cols-2 gap-2 pt-0.5">
           <button
@@ -1230,6 +1493,21 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
           </BottomSheet>
         )
       })()}
+
+      <CsvImportSheet
+        open={csvSheetOpen}
+        result={csvResult}
+        onClose={() => setCsvSheetOpen(false)}
+        onConfirmImport={async (selected) => {
+          const newEntries = selected.map((c) => csvImportService.toSubscriptionEntry(c))
+          if (onBatchSaveEntries) {
+            await onBatchSaveEntries(newEntries)
+          }
+          flash(
+            `${newEntries.length} ${newEntries.length === 1 ? 'movimiento importado' : 'movimientos importados'} y cifrados.`
+          )
+        }}
+      />
     </motion.div>
   )
 }

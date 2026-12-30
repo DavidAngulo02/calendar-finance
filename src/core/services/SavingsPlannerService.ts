@@ -1,4 +1,10 @@
-import type { LifestyleBudget, LifestyleProfile, OccurrenceItem, SubscriptionEntry } from '../../types'
+import type {
+  LifestyleBudget,
+  LifestyleProfile,
+  OccurrenceItem,
+  SavingsGoal,
+  SubscriptionEntry,
+} from '../../types'
 import { APP_CONFIG } from '../config/app.config'
 import { SubscriptionModel } from '../domain/SubscriptionModel'
 
@@ -295,6 +301,58 @@ export class SavingsPlannerService {
       totalCount: 0,
       startDateLabel: startLabel,
     }
+  }
+
+  public computeGoalProgress(
+    goal: SavingsGoal,
+    referenceDate = new Date()
+  ): {
+    pct: number
+    remaining: number
+    reached: boolean
+    monthsLeft: number | null
+    suggestedMonthly: number | null
+  } {
+    const target = Math.max(0, goal.targetAmount)
+    const current = Math.max(0, goal.currentAmount)
+    const remaining = Math.max(0, target - current)
+    const pct = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : 0
+    const reached = target > 0 && current >= target
+
+    let monthsLeft: number | null = null
+    let suggestedMonthly: number | null = null
+    if (!reached && goal.deadline && /^\d{4}-\d{2}-\d{2}$/.test(goal.deadline)) {
+      const [dy, dm] = goal.deadline.split('-').map(Number)
+      const diff = (dy - referenceDate.getFullYear()) * 12 + ((dm - 1) - referenceDate.getMonth())
+      monthsLeft = Math.max(1, diff)
+      suggestedMonthly = Math.round((remaining / monthsLeft) * 100) / 100
+    }
+
+    return { pct, remaining, reached, monthsLeft, suggestedMonthly }
+  }
+
+  public computeCategoryBudgets(
+    spendByCategory: Record<string, number>,
+    categoryBudgets: Record<string, number> | undefined
+  ): Array<{
+    category: string
+    spent: number
+    limit: number
+    pct: number
+    status: 'ok' | 'warning' | 'over'
+  }> {
+    if (!categoryBudgets) return []
+    const rows = Object.entries(categoryBudgets)
+      .filter(([, limit]) => typeof limit === 'number' && Number.isFinite(limit) && limit > 0)
+      .map(([category, limit]) => {
+        const spent = Math.max(0, spendByCategory[category] ?? 0)
+        const pct = Math.round((spent / limit) * 100)
+        const status: 'ok' | 'warning' | 'over' =
+          spent > limit ? 'over' : pct >= 80 ? 'warning' : 'ok'
+        return { category, spent, limit, pct, status }
+      })
+      .sort((a, b) => b.pct - a.pct || b.spent - a.spent)
+    return rows
   }
 }
 

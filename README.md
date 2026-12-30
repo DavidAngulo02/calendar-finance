@@ -249,6 +249,12 @@ El SMTP integrado de Supabase **solo envía a miembros de tu organización** y t
 - **iPhone (Safari):** botón **Compartir** → **Agregar a pantalla de inicio**.
 - **Android (Chrome):** menú **⋮** → **Instalar aplicación**.
 
+### 6. Notificaciones Push opcionales con Supabase (sin Google Cloud)
+1. Ejecuta el bloque `push_subscriptions` de [`supabase/schema.sql`](./supabase/schema.sql) en el **SQL Editor** de Supabase.
+2. Agrega `VITE_FIREBASE_VAPID_KEY` (tu llave pública VAPID) en **Vercel**.
+3. Despliega la Edge Function [`supabase/functions/send-daily-push/index.ts`](./supabase/functions/send-daily-push/index.ts) y configura los secretos `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` y `CRON_SECRET`.
+4. Para accesos rápidos y widgets (Scriptable iOS / KWGT Android / futuro Capacitor), consulta [`docs/WIDGETS_Y_ATAJOS.md`](./docs/WIDGETS_Y_ATAJOS.md).
+
 ---
 
 ## Roadmap
@@ -256,22 +262,27 @@ El SMTP integrado de Supabase **solo envía a miembros de tu organización** y t
 - [x] Calendario físico con arillos y animación *flip 3D*
 - [x] 41+ íconos de marcas SVG (incl. México: Meli+, ViX, Telcel, Telmex, Izzi, Totalplay, CFE, BBVA, Nu) + emojis
 - [x] Arquitectura Zero-Knowledge E2EE (`PBKDF2 600k` + `AES-256-GCM`) y dispositivo confiable (IndexedDB)
+- [x] Desbloqueo rápido local en dispositivos confiables (**Face ID / Touch ID / Huella vía WebAuthn** o **PIN de 4–6 dígitos**)
 - [x] Arquitectura POO modular centralizada (`src/core/`)
 - [x] Ingresos, balance neto, gráfica comparativa y proyección acumulada a 12 meses
 - [x] Frecuencias quincenal y catorcenal (14d) + ajuste de monto real por fecha (`+1 día` en mes de 31)
 - [x] Algoritmo **Ahorro sin sacrificar tu vida** (con prorrateo desde fecha de inicio)
+- [x] **Metas de ahorro separadas** (con abonos rápidos) y **topes mensuales por categoría (sobres)**
 - [x] Repartidor de saldo actual y pagos pendientes (*Money Splitter*)
+- [x] **Registro rápido inteligente 100% local**: texto en español, dictado por voz (`es-MX`), Chrome Built-in AI opcional y **OCR local de tickets (`tesseract.js` WASM)** sin enviar datos a la nube
+- [x] **Conversión multimoneda** (offline por defecto + actualización pública opcional)
+- [x] **Importador CSV / estados de cuenta bancarios** (con detección de duplicados)
 - [x] Movimientos agrupados por día con neto diario y ayudas contextuales (`InfoTip`)
-- [x] Modo **Demo en 1 clic** en memoria (sin crear cuenta) + CI automático (GitHub Actions)
+- [x] Modo **Demo en 1 clic** en memoria (sin crear cuenta) + CI automático (GitHub Actions Node 24)
 - [x] Recuperación de contraseña de acceso por correo (separada de la bóveda E2EE)
 - [x] Filtro rápido en calendario (`Todo | Ingresos | Egresos`)
 - [x] Comparativa mes actual vs. anterior y detección automática de cobros duplicados
 - [x] Presupuesto mensual y meta de ahorro con alertas visuales
 - [x] Selector de color de acento (5 paletas)
-- [x] Exportación `.ics`, **`.csv` (Excel/Sheets)** y respaldos cifrados `.json`
-- [x] UX móvil (swipe, Deshacer, drag-to-dismiss, actualización discreta PWA y shortcuts)
-- [ ] Conversión automática multimoneda (tipo de cambio)
-- [ ] Widgets nativos / accesos rápidos de pantalla de bloqueo
+- [x] Exportación `.ics`, **`.csv` (Excel/Sheets)**, respaldos cifrados `.json` y **JSON para widgets (Scriptable/KWGT)**
+- [x] UX móvil (swipe, Deshacer, drag-to-dismiss, actualización discreta PWA y shortcut `Registro rápido`)
+- [x] Tabla y Edge Function de Web Push en Supabase (Zero-Knowledge, sin Google Cloud)
+- [ ] Widgets nativos de pantalla de bloqueo (requiere wrapper nativo Capacitor / WidgetKit / Glance)
 
 ---
 

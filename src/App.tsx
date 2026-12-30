@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import { AnimatePresence, motion } from 'framer-motion'
 import { BarChart3, CalendarDays, ChevronDown, ListChecks, ListFilter, Lock, Plus, Search, ShieldCheck, Wallet } from 'lucide-react'
 import type { AppTab, CalendarFilter, EntryKind, OccurrenceItem, SortMode, SubscriptionEntry } from './types'
-import { APP_CONFIG, SubscriptionModel, recurrenceEngine, savingsPlannerService } from './core'
+import { APP_CONFIG, SubscriptionModel, currencyService, recurrenceEngine, savingsPlannerService } from './core'
 import { sumLifestyleBudget, toLocalDateStr } from './lib/format'
 import { hapticSuccess, hapticTap } from './lib/haptics'
 import { useVault } from './hooks/useVault'
@@ -40,6 +40,7 @@ export function App() {
     setupVault,
     enterDemoMode,
     unlockVault,
+    unlockWithTrustedDevice,
     recoverVault,
     saveEntry,
     deleteEntry,
@@ -318,6 +319,7 @@ export function App() {
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null)
   const [newEntryDefaultDate, setNewEntryDefaultDate] = useState<string | null>(null)
   const [newEntryDefaultKind, setNewEntryDefaultKind] = useState<EntryKind>('subscription')
+  const [autoFocusQuickAdd, setAutoFocusQuickAdd] = useState(false)
 
   useEffect(() => {
     if (vault.status !== 'unlocked' || shortcutHandledRef.current) return
@@ -330,11 +332,20 @@ export function App() {
       setTab(tabParam)
       handled = true
     }
-    if (actionParam === 'new-income') {
+    if (actionParam === 'quick-add') {
+      setTab('calendar')
+      setEditingEntryId(null)
+      setNewEntryDefaultDate(null)
+      setNewEntryDefaultKind('expense')
+      setAutoFocusQuickAdd(true)
+      setEntryModalOpen(true)
+      handled = true
+    } else if (actionParam === 'new-income') {
       setTab('calendar')
       setEditingEntryId(null)
       setNewEntryDefaultDate(null)
       setNewEntryDefaultKind('income')
+      setAutoFocusQuickAdd(false)
       setEntryModalOpen(true)
       handled = true
     } else if (actionParam === 'new-expense') {
@@ -342,6 +353,7 @@ export function App() {
       setEditingEntryId(null)
       setNewEntryDefaultDate(null)
       setNewEntryDefaultKind('expense')
+      setAutoFocusQuickAdd(false)
       setEntryModalOpen(true)
       handled = true
     }
@@ -394,28 +406,39 @@ export function App() {
     [monthOccurrences]
   )
 
+  const fxAmount = useCallback(
+    (occ: OccurrenceItem) =>
+      currencyService.convert(
+        recurrenceEngine.getOccurrenceAmount(occ),
+        occ.entry.currency,
+        settings.currency,
+        settings.exchangeRates
+      ),
+    [settings.currency, settings.exchangeRates]
+  )
+
   const monthIncomeTotal = useMemo(
     () =>
       monthOccurrences
         .filter((o) => o.entry.kind === 'income')
-        .reduce((s, o) => s + recurrenceEngine.getOccurrenceAmount(o), 0),
-    [monthOccurrences]
+        .reduce((s, o) => s + fxAmount(o), 0),
+    [monthOccurrences, fxAmount]
   )
 
   const monthTotal = useMemo(
     () =>
       monthOccurrences
         .filter((o) => o.entry.kind !== 'income')
-        .reduce((s, o) => s + recurrenceEngine.getOccurrenceAmount(o), 0),
-    [monthOccurrences]
+        .reduce((s, o) => s + fxAmount(o), 0),
+    [monthOccurrences, fxAmount]
   )
 
   const monthRemaining = useMemo(
     () =>
       monthOccurrences
         .filter((o) => o.entry.kind !== 'income' && !o.isPaid)
-        .reduce((s, o) => s + recurrenceEngine.getOccurrenceAmount(o), 0),
-    [monthOccurrences]
+        .reduce((s, o) => s + fxAmount(o), 0),
+    [monthOccurrences, fxAmount]
   )
 
   const monthBalance = monthIncomeTotal - monthTotal
@@ -514,9 +537,12 @@ export function App() {
       <AuthGate
         mode="locked"
         email={vault.email}
+        userId={vault.userId}
         vaultMode={vault.mode}
         envelope={vault.envelope}
+        quickUnlockMethod={vault.quickUnlockMethod}
         onUnlock={unlockVault}
+        onQuickUnlock={unlockWithTrustedDevice}
         onUnlockWithRecovery={recoverVault}
         onSignOut={vault.mode === 'supabase' ? signOut : undefined}
         onResetLocalVault={vault.mode === 'local' ? resetLocalVault : undefined}
@@ -1102,6 +1128,8 @@ export function App() {
                   updateSettings({ monthlySavingsGoal })
                   showToast(`Meta mensual actualizada: ${recurrenceEngine.formatMoney(monthlySavingsGoal, settings.currency)}`)
                 }}
+                onSaveSavingsGoals={(savingsGoals) => updateSettings({ savingsGoals })}
+                onSaveCategoryBudgets={(categoryBudgets) => updateSettings({ categoryBudgets })}
                 onEditEntry={openEditModal}
                 onAddIncome={() => openAddModal(undefined, 'income')}
                 savedBalance={settings.currentBalance}
@@ -1114,6 +1142,7 @@ export function App() {
             <Suspense fallback={<div className="rounded-[22px] p-8 text-center text-[13px] calendar-card-surface" style={{ color: 'var(--text-muted)' }}>Cargando bóveda...</div>}>
               <VaultSettingsView
                 email={vault.email}
+                userId={vault.userId}
                 mode={vault.mode}
                 envelope={vault.envelope}
                 entries={entries}
@@ -1122,6 +1151,11 @@ export function App() {
                 deviceRemembered={Boolean(vault.deviceRemembered)}
                 onToggleRememberDevice={setDeviceRemembered}
                 onUpdateSettings={updateSettings}
+                onBatchSaveEntries={async (newEntries) => {
+                  for (const entry of newEntries) {
+                    await saveEntry(entry)
+                  }
+                }}
                 onChangePassphrase={changePassphrase}
                 onRegenerateRecovery={regenerateRecovery}
                 onExportBackup={exportBackup}
@@ -1208,7 +1242,11 @@ export function App() {
         defaultCurrency={settings.currency}
         defaultReminderDays={settings.defaultReminderDays}
         vaultSettings={settings}
-        onClose={() => setEntryModalOpen(false)}
+        autoFocusQuickAdd={autoFocusQuickAdd}
+        onClose={() => {
+          setEntryModalOpen(false)
+          setAutoFocusQuickAdd(false)
+        }}
         onSave={saveEntry}
         onDelete={handleDeleteEntry}
         onDuplicate={handleDuplicateEntry}

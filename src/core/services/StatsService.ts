@@ -1,7 +1,13 @@
-import type { SubscriptionEntry } from '../../types'
+import type { CurrencyCode, SubscriptionEntry } from '../../types'
 import { APP_CONFIG } from '../config/app.config'
 import { RecurrenceEngine, recurrenceEngine } from '../domain/RecurrenceEngine'
 import { SubscriptionModel } from '../domain/SubscriptionModel'
+import { currencyService } from './CurrencyService'
+
+export interface StatsComputeOptions {
+  baseCurrency?: CurrencyCode
+  exchangeRates?: Partial<Record<CurrencyCode, number>>
+}
 
 export interface MonthFlowPoint {
   label: string
@@ -52,6 +58,7 @@ export interface StatsSnapshot {
   savingsRatePct: number // % de ingreso que queda libre
   subsSharePct: number // % de suscripciones dentro de los egresos
   categories: Array<{ name: string; value: number; pct: number }>
+  currMonthCategorySpend: Record<string, number> // gasto real del mes actual por categoría
   incomeCategories: Array<{ name: string; value: number; pct: number }>
   next6Months: MonthFlowPoint[]
   next12MonthsCumulative: CumulativePoint[]
@@ -61,29 +68,48 @@ export interface StatsSnapshot {
   topIncomes: Array<{ entry: SubscriptionEntry; monthly: number }>
   comparison: MonthComparison
   duplicates: DuplicateGroup[]
+  convertedFromCount: number // cantidad de movimientos activos convertidos desde otra moneda
 }
 
 /**
  * Servicio POO de métricas, comparativas, detección de duplicados y proyección financiera
- * (calculado 100% en RAM tras descifrar).
+ * (calculado 100% en RAM tras descifrar, con soporte multimoneda opcional).
  */
 export class StatsService {
   constructor(private readonly calendar: RecurrenceEngine = recurrenceEngine) {}
 
-  public compute(entries: SubscriptionEntry[], referenceDate = new Date()): StatsSnapshot {
+  public compute(
+    entries: SubscriptionEntry[],
+    referenceDate = new Date(),
+    options?: StatsComputeOptions
+  ): StatsSnapshot {
     const models = entries.filter((e) => e.active).map((e) => new SubscriptionModel(e))
     const outflowModels = models.filter((m) => m.kind !== 'income')
     const incomeModels = models.filter((m) => m.kind === 'income')
 
+    const baseCurrency = options?.baseCurrency
+    const fxRates = options?.exchangeRates
+    const convertAmount = (amount: number, from: CurrencyCode) =>
+      baseCurrency && from !== baseCurrency
+        ? currencyService.convert(amount, from, baseCurrency, fxRates)
+        : amount
+
+    const convertedFromCount = baseCurrency
+      ? models.filter((m) => m.toJSON().currency !== baseCurrency).length
+      : 0
+
+    const monthlyEq = (m: SubscriptionModel) =>
+      convertAmount(m.monthlyEquivalent(), m.toJSON().currency)
+
     const monthlySubs = models
       .filter((m) => m.kind === 'subscription')
-      .reduce((s, m) => s + m.monthlyEquivalent(), 0)
+      .reduce((s, m) => s + monthlyEq(m), 0)
     const monthlyExpenses = models
       .filter((m) => m.kind === 'expense')
-      .reduce((s, m) => s + m.monthlyEquivalent(), 0)
+      .reduce((s, m) => s + monthlyEq(m), 0)
     const monthlyTotal = monthlySubs + monthlyExpenses
 
-    const monthlyIncome = incomeModels.reduce((s, m) => s + m.monthlyEquivalent(), 0)
+    const monthlyIncome = incomeModels.reduce((s, m) => s + monthlyEq(m), 0)
     const monthlyBalance = monthlyIncome - monthlyTotal
     const savingsRatePct =
       monthlyIncome > 0 ? Math.max(-999, Math.min(100, (monthlyBalance / monthlyIncome) * 100)) : 0
@@ -91,7 +117,7 @@ export class StatsService {
     // Categorías de egresos
     const catMap = new Map<string, number>()
     for (const m of outflowModels) {
-      const eq = m.monthlyEquivalent()
+      const eq = monthlyEq(m)
       if (eq > 0) catMap.set(m.category, (catMap.get(m.category) ?? 0) + eq)
     }
     const categories = Array.from(catMap.entries())
@@ -105,7 +131,7 @@ export class StatsService {
     // Categorías de ingresos
     const incCatMap = new Map<string, number>()
     for (const m of incomeModels) {
-      const eq = m.monthlyEquivalent()
+      const eq = monthlyEq(m)
       if (eq > 0) incCatMap.set(m.category, (incCatMap.get(m.category) ?? 0) + eq)
     }
     const incomeCategories = Array.from(incCatMap.entries())
@@ -118,17 +144,22 @@ export class StatsService {
 
     const activeRaw = models.map((m) => m.toJSON())
 
-    // Helper para sumar un mes respetando montos históricos (paymentHistory)
+    // Helper para sumar un mes respetando montos históricos (paymentHistory) y conversión FX
     const sumMonth = (year: number, monthIndex: number) => {
       const occs = this.calendar.getMonthOccurrences(activeRaw, year, monthIndex)
       let income = 0
       let outflows = 0
+      const byCategory: Record<string, number> = {}
       for (const o of occs) {
-        const amt = this.calendar.getOccurrenceAmount(o)
-        if (o.entry.kind === 'income') income += amt
-        else outflows += amt
+        const amt = convertAmount(this.calendar.getOccurrenceAmount(o), o.entry.currency)
+        if (o.entry.kind === 'income') {
+          income += amt
+        } else {
+          outflows += amt
+          byCategory[o.entry.category] = (byCategory[o.entry.category] ?? 0) + amt
+        }
       }
-      return { income, outflows, net: income - outflows }
+      return { income, outflows, net: income - outflows, byCategory }
     }
 
     // Comparativa Mes actual vs. Mes anterior
@@ -182,13 +213,13 @@ export class StatsService {
     })
 
     const topEntries = outflowModels
-      .map((m) => ({ entry: m.toJSON(), monthly: m.monthlyEquivalent() }))
+      .map((m) => ({ entry: m.toJSON(), monthly: monthlyEq(m) }))
       .filter((item) => item.monthly > 0)
       .sort((a, b) => b.monthly - a.monthly)
       .slice(0, 5)
 
     const topIncomes = incomeModels
-      .map((m) => ({ entry: m.toJSON(), monthly: m.monthlyEquivalent() }))
+      .map((m) => ({ entry: m.toJSON(), monthly: monthlyEq(m) }))
       .filter((item) => item.monthly > 0)
       .sort((a, b) => b.monthly - a.monthly)
       .slice(0, 5)
@@ -210,6 +241,7 @@ export class StatsService {
       savingsRatePct,
       subsSharePct: monthlyTotal > 0 ? (monthlySubs / monthlyTotal) * 100 : 50,
       categories,
+      currMonthCategorySpend: currTotals.byCategory,
       incomeCategories,
       next6Months,
       next12MonthsCumulative,
@@ -219,6 +251,7 @@ export class StatsService {
       topIncomes,
       comparison,
       duplicates,
+      convertedFromCount,
     }
   }
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { hybridAiService } from '../services/HybridAiService'
+import { extractReceiptSummaryText, hybridAiService } from '../services/HybridAiService'
 
 describe('HybridAiService', () => {
   afterEach(() => {
@@ -8,7 +8,7 @@ describe('HybridAiService', () => {
     vi.restoreAllMocks()
   })
 
-  it('uses Chrome LanguageModel on-device first when available without hitting cloud', async () => {
+  it('uses Chrome LanguageModel on-device first when available without hitting network', async () => {
     const destroySpy = vi.fn()
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     ;(globalThis as Record<string, unknown>).LanguageModel = {
@@ -33,9 +33,7 @@ describe('HybridAiService', () => {
 
     const parsed = await hybridAiService.parseQuickText('spotify duo 169 al mes', {
       currency: 'MXN',
-      aiMode: 'hybrid',
-      aiCloudEnabled: true,
-      aiProxyUrl: 'https://example-proxy.run.app',
+      aiMode: 'local',
     })
 
     expect(parsed.engine).toBe('chrome-local')
@@ -45,12 +43,11 @@ describe('HybridAiService', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('falls back to offline deterministic parser when browser lacks Chrome AI and cloud is off', async () => {
+  it('falls back to offline deterministic parser without network calls', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     const parsed = await hybridAiService.parseQuickText('ayer gasté 450 en gasolina pago único', {
       currency: 'MXN',
-      aiMode: 'hybrid',
-      aiCloudEnabled: false,
+      aiMode: 'local',
     })
 
     expect(parsed.engine).toBe('offline-rules')
@@ -60,7 +57,25 @@ describe('HybridAiService', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('never calls cloud proxy for balance advice when aiMode is local_only', async () => {
+  it('extracts merchant, total, and date from raw Spanish OCR receipt text', () => {
+    const rawOcr = [
+      'TICKET DE COMPRA',
+      'WALMART EXPRESS',
+      'RFC: WEX010101AAA',
+      '28/12/2026 14:22',
+      'DESPENSA       $310.00',
+      'SUBTOTAL       $310.00',
+      'IVA             $49.60',
+      'TOTAL A PAGAR: $359.60',
+      'GRACIAS POR SU COMPRA',
+    ].join('\n')
+    const summary = extractReceiptSummaryText(rawOcr)
+    expect(summary).toContain('WALMART EXPRESS')
+    expect(summary).toContain('$359.60')
+    expect(summary).toContain('2026-12-28')
+  })
+
+  it('returns offline rules balance advice without network calls', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     const res = await hybridAiService.adviseBalance(
       {
@@ -83,9 +98,7 @@ describe('HybridAiService', () => {
       2,
       {
         currency: 'MXN',
-        aiMode: 'local_only',
-        aiCloudEnabled: true,
-        aiProxyUrl: 'https://example-proxy.run.app',
+        aiMode: 'local',
       }
     )
 

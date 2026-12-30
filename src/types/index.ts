@@ -41,8 +41,18 @@ export interface LifestyleBudget {
   treats: number // Antojos / gustos mensual
 }
 
-export type AiEngineMode = 'hybrid' | 'local_only' | 'off'
-export type AiEngineSource = 'chrome-local' | 'cloud-gemini' | 'offline-rules'
+export interface SavingsGoal {
+  id: string
+  name: string
+  targetAmount: number
+  currentAmount: number
+  emoji: string
+  color: string
+  deadline?: string // YYYY-MM-DD opcional
+}
+
+export type AiEngineMode = 'local' | 'off' | 'hybrid' | 'local_only'
+export type AiEngineSource = 'chrome-local' | 'local-ocr' | 'offline-rules'
 
 export interface VaultSettings {
   currency: CurrencyCode
@@ -51,19 +61,22 @@ export interface VaultSettings {
   weekStartsOn: 0 | 1 // 0 = Dom, 1 = Lun
   defaultReminderDays: number
   notificationsEnabled: boolean
-  fcmPushEnabled?: boolean // suscripción push en segundo plano (FCM)
+  fcmPushEnabled?: boolean // suscripción push en segundo plano (Supabase Web Push)
   autoLockMinutes: number // 0 = nunca mientras esté abierta
   showPaidInHero: boolean
   monthlyBudget?: number // tope mensual de egresos (0/undefined = desactivado)
   monthlySavingsGoal?: number // meta de ganancia/ahorro mensual (0/undefined = desactivada)
   savingsStartDate?: string // YYYY-MM-DD fecha desde la que inicia el ahorro (ej. próxima quincena)
   lifestyleBudget?: LifestyleBudget // plan de estilo de vida y ahorro realista
+  savingsGoals?: SavingsGoal[] // metas separadas (ej. Fondo de emergencia, Viaje)
+  categoryBudgets?: Record<string, number> // topes mensuales por categoría (sobres)
+  exchangeRates?: Partial<Record<CurrencyCode, number>> // unidades por 1 USD
+  fxUpdatedAt?: string // ISO timestamp de última actualización de tipos de cambio
+  fxAutoRefresh?: boolean // actualizar tipos de cambio públicos al abrir la app
   currentBalance?: number // saldo actual reportado para distribuir pagos y sobrante
   currentBalanceUpdatedAt?: string // ISO timestamp de última actualización del saldo
   displayName?: string
-  aiMode?: AiEngineMode // 'hybrid' (local primero, nube opt-in), 'local_only', 'off'
-  aiCloudEnabled?: boolean // opt-in explícito para fotos de tickets y consejo anónimo vía proxy Cloud Run
-  aiProxyUrl?: string // override opcional del micro-proxy Cloud Run
+  aiMode?: AiEngineMode // 'local' (Chrome IA + OCR + offline) | 'off'
 }
 
 export interface EncryptedEnvelope {
@@ -111,10 +124,12 @@ export type VaultAuthState =
   | {
       status: 'locked'
       email: string
+      userId?: string
       mode: VaultMode
       envelope: EncryptedEnvelope
       deviceRemembered?: boolean
-    } // Has vault, needs passphrase
+      quickUnlockMethod?: 'none' | 'biometric' | 'pin'
+    } // Has vault, needs passphrase or biometric/PIN on trusted device
   | {
       status: 'unlocked'
       email: string

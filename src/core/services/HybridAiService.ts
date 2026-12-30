@@ -8,7 +8,6 @@ import type {
   VaultSettings,
 } from '../../types'
 import { BRAND_CATALOG, CATEGORIES, INCOME_CATEGORIES } from '../../data/catalog'
-import { supabase } from '../../lib/supabase'
 import { recurrenceEngine } from '../domain/RecurrenceEngine'
 import type { StatsSnapshot } from './StatsService'
 import type { MoneyAdviceResult } from './MoneyAdvisorService'
@@ -20,10 +19,8 @@ export interface HybridCapabilities {
   chromePromptApi: BuiltInAiAvailability
   chromeSummarizerApi: BuiltInAiAvailability
   speechInput: boolean
-  cloudProxyConfigured: boolean
-  cloudOptInEnabled: boolean
+  localOcrReady: boolean
   mode: AiEngineMode
-  proxyUrl: string
 }
 
 export interface MonthlySummaryReport {
@@ -132,9 +129,9 @@ function normalizeAvailability(raw: string | undefined): BuiltInAiAvailability {
 
 export async function compressImageForAi(
   file: File,
-  maxDimension = 1280,
-  quality = 0.82
-): Promise<{ base64: string; mimeType: 'image/jpeg' }> {
+  maxDimension = 1400,
+  quality = 0.88
+): Promise<{ blob: Blob; dataUrl: string }> {
   const bitmapUrl = URL.createObjectURL(file)
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -154,23 +151,102 @@ export async function compressImageForAi(
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('El navegador no pudo procesar la imagen localmente.')
 
+    // Escala de grises con ligero contraste para mejorar OCR de tickets térmicos
+    ctx.fillStyle = '#FFFFFF'
+    ctx.fillRect(0, 0, width, height)
+    ctx.filter = 'grayscale(1) contrast(1.25)'
     ctx.drawImage(img, 0, 0, width, height)
+    ctx.filter = 'none'
+
     const dataUrl = canvas.toDataURL('image/jpeg', quality)
-    const base64 = dataUrl.split(',')[1] ?? ''
-    if (!base64) throw new Error('No se pudo codificar la imagen para analizarla.')
-    return { base64, mimeType: 'image/jpeg' }
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error('No se pudo preparar la imagen.'))),
+        'image/jpeg',
+        quality
+      )
+    })
+    return { blob, dataUrl }
   } finally {
     URL.revokeObjectURL(bitmapUrl)
   }
 }
 
-export class HybridAiService {
-  public getProxyUrl(settings?: Partial<VaultSettings>): string {
-    const custom = settings?.aiProxyUrl?.trim()
-    const envUrl = import.meta.env.VITE_AI_PROXY_URL?.trim()
-    return (custom || envUrl || '').replace(/\/+$/, '')
+/**
+ * Extrae monto total, fecha y comercio desde texto crudo de un ticket o recibo en español.
+ */
+export function extractReceiptSummaryText(rawOcrText: string): string {
+  const lines = rawOcrText
+    .split(/\r?\n/)
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter((l) => l.length >= 2)
+
+  // 1) Buscar línea de TOTAL / IMPORTE / A PAGAR
+  const totalRegex = /(?:^|\b)(?:total(?:\s+a\s+pagar|\s+mxn|\s+mn)?|importe\s+total|gran\s+total|monto\s+pagado|pagado)\s*[:$]?\s*\$?\s*(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{2})|\d+(?:[.,]\d{1,2})?)/i
+  let detectedTotal: string | null = null
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const m = lines[i].match(totalRegex)
+    if (m) {
+      detectedTotal = m[1]
+      break
+    }
+  }
+  if (!detectedTotal) {
+    // Tomar el monto con decimales más grande del ticket
+    let maxVal = 0
+    for (const line of lines) {
+      const matches = line.matchAll(/\$?\s*(\d{1,3}(?:,\d{3})*\.\d{2}|\d+\.\d{2})/g)
+      for (const m of matches) {
+        const val = Number.parseFloat(m[1].replace(/,/g, ''))
+        if (Number.isFinite(val) && val > maxVal && val < 500_000) {
+          maxVal = val
+          detectedTotal = val.toFixed(2)
+        }
+      }
+    }
   }
 
+  // 2) Detectar fecha del ticket
+  let detectedDate = ''
+  for (const line of lines) {
+    const iso = line.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/)
+    if (iso) {
+      detectedDate = `${iso[1]}-${iso[2]}-${iso[3]}`
+      break
+    }
+    const dmy = line.match(/\b(\d{1,2})[/-](\d{1,2})[/-](20\d{2}|\d{2})\b/)
+    if (dmy) {
+      const d = Number(dmy[1])
+      const m = Number(dmy[2])
+      const y = Number(dmy[3]) < 100 ? 2000 + Number(dmy[3]) : Number(dmy[3])
+      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        detectedDate = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+        break
+      }
+    }
+  }
+
+  // 3) Detectar comercio (primera línea útil no numérica ni genérica)
+  const genericHeader = /^(ticket|recibo|factura|cfdi|rfc|folio|caja|sucursal|fecha|hora|tel|iva|subtotal|total|gracias|copia|cliente|visa|mastercard|spei|comprobante)/i
+  const merchantLine = lines.find(
+    (l) => !genericHeader.test(l) && /[a-zA-ZáéíóúÁÉÍÓÚñÑ]{3,}/.test(l) && l.length <= 42
+  )
+
+  const parts = []
+  if (merchantLine) parts.push(merchantLine.replace(/[$#*_=|]+/g, ' ').trim())
+  if (detectedTotal) parts.push(`$${detectedTotal}`)
+  if (detectedDate) parts.push(detectedDate)
+  parts.push('pago único ya pagado')
+  return parts.join(' ')
+}
+
+/**
+ * Motor inteligente 100% local (sin servidores ni APIs en la nube):
+ *  1) Chrome Built-in AI (LanguageModel / Summarizer) cuando el navegador lo soporta.
+ *  2) OCR local bajo demanda (Tesseract.js en WebAssembly) para fotos de tickets.
+ *  3) Parser determinístico y reglas en español de México (siempre disponible offline).
+ */
+export class HybridAiService {
   public isSpeechInputSupported(): boolean {
     if (typeof window === 'undefined') return false
     const w = window as unknown as Record<string, unknown>
@@ -279,15 +355,12 @@ export class HybridAiService {
       }
     }
 
-    const proxyUrl = this.getProxyUrl(settings)
     return {
       chromePromptApi,
       chromeSummarizerApi,
       speechInput: this.isSpeechInputSupported(),
-      cloudProxyConfigured: Boolean(proxyUrl),
-      cloudOptInEnabled: Boolean(settings?.aiCloudEnabled),
-      mode: settings?.aiMode ?? 'hybrid',
-      proxyUrl,
+      localOcrReady: typeof WebAssembly !== 'undefined',
+      mode: settings?.aiMode === 'off' ? 'off' : 'local',
     }
   }
 
@@ -309,27 +382,6 @@ export class HybridAiService {
     })
     session.destroy?.()
     return normalizeAvailability(await lm.availability())
-  }
-
-  private async getAuthHeaders(): Promise<Record<string, string>> {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-    if (supabase) {
-      try {
-        const { data } = await supabase.auth.getSession()
-        if (data.session?.access_token) {
-          headers.Authorization = `Bearer ${data.session.access_token}`
-        }
-      } catch {
-        // Proceed without Bearer token (local vault mode)
-      }
-    }
-    return headers
-  }
-
-  private canUseCloud(settings?: Partial<VaultSettings>): boolean {
-    if (!settings?.aiCloudEnabled) return false
-    if (settings.aiMode === 'local_only' || settings.aiMode === 'off') return false
-    return Boolean(this.getProxyUrl(settings))
   }
 
   private mergeParsedWithCatalog(
@@ -372,7 +424,6 @@ export class HybridAiService {
         ? rawObj.category
         : fallback.category
 
-    // Re-enriquecer logo/emoji usando el título refinado
     const catalogSeed = quickEntryParser.parse(title, new Date(), currency)
     const matchedBrand =
       kind !== 'income'
@@ -418,7 +469,6 @@ export class HybridAiService {
     const todayStr = recurrenceEngine.toDateStr(new Date())
     const lm = getGlobalLanguageModel()
 
-    // 1) Capa on-device: Chrome Built-in AI (cero red, 100% Zero-Knowledge)
     if (lm?.availability && lm?.create) {
       try {
         const status = normalizeAvailability(await lm.availability())
@@ -451,49 +501,23 @@ export class HybridAiService {
           }
         }
       } catch {
-        // Continúa hacia nube opt-in o motor determinístico
+        // Fallback determinístico local
       }
     }
 
-    // 2) Capa nube opt-in: micro-proxy Cloud Run + Gemini API (solo si el usuario lo activó)
-    if (this.canUseCloud(settings)) {
-      try {
-        const proxyUrl = this.getProxyUrl(settings)
-        const headers = await this.getAuthHeaders()
-        const res = await fetch(`${proxyUrl}/api/ai/parse-entry`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            text: text.trim(),
-            today: todayStr,
-            defaultCurrency: currency,
-          }),
-        })
-        if (res.ok) {
-          const data = (await res.json()) as { entry?: Record<string, unknown> }
-          if (data.entry) {
-            return this.mergeParsedWithCatalog(data.entry, deterministic, 'cloud-gemini')
-          }
-        }
-      } catch {
-        // Fallback determinístico silencioso
-      }
-    }
-
-    // 3) Capa offline determinística (siempre disponible en iOS/Android/desktop)
     return deterministic
   }
 
   public async parseReceiptImage(
     file: File,
-    settings?: Partial<VaultSettings>
-  ): Promise<{ entry?: ParsedQuickEntry; requiresCloudSetup?: boolean; message?: string }> {
+    settings?: Partial<VaultSettings>,
+    onProgress?: (statusText: string) => void
+  ): Promise<{ entry?: ParsedQuickEntry; message?: string }> {
     const currency = settings?.currency ?? 'MXN'
     const todayStr = recurrenceEngine.toDateStr(new Date())
-    const compressed = await compressImageForAi(file)
     const emptyFallback = quickEntryParser.parse(file.name.replace(/\.[a-z0-9]+$/i, ''), new Date(), currency)
 
-    // 1) Intentar primero con Chrome Built-in AI multimodal si está disponible en el equipo
+    // 1) Chrome Built-in AI multimodal (si está disponible en el dispositivo)
     const lm = getGlobalLanguageModel()
     if (lm?.availability && lm?.create && settings?.aiMode !== 'off') {
       try {
@@ -504,6 +528,7 @@ export class HybridAiService {
           })
         )
         if (imgStatus === 'available') {
+          onProgress?.('Analizando ticket con Chrome IA local…')
           const session = await lm.create({
             expectedInputs: [{ type: 'image' }, { type: 'text', languages: ['es', 'en'] }],
             expectedOutputs: [{ type: 'text', languages: ['es'] }],
@@ -516,7 +541,7 @@ export class HybridAiService {
                   content: [
                     {
                       type: 'text',
-                      value: `Lee este ticket, factura o captura bancaria. Hoy es ${todayStr} (${currency}). Extrae title, amount total, currency, kind, cycle (normalmente 'once' en tickets), startDate ('YYYY-MM-DD'), category y markAsPaid=true si ya fue cobrado.`,
+                      value: `Lee este ticket, factura o captura bancaria. Hoy es ${todayStr} (${currency}). Extrae title, amount total, currency, kind, cycle ('once' en tickets), startDate ('YYYY-MM-DD'), category y markAsPaid=true si ya fue cobrado.`,
                     },
                     { type: 'image', value: file },
                   ],
@@ -531,49 +556,52 @@ export class HybridAiService {
           }
         }
       } catch {
-        // Fallback al micro-proxy Cloud Run
+        // Continúa hacia OCR local con Tesseract.js
       }
     }
 
-    // 2) Micro-proxy Cloud Run + Gemini API Multimodal (opt-in explícito)
-    if (!this.canUseCloud(settings)) {
-      const proxyUrl = this.getProxyUrl(settings)
-      return {
-        requiresCloudSetup: true,
-        message: proxyUrl
-          ? 'Activa «IA en la nube (opt-in)» en Bóveda para escanear fotos de tickets con Gemini.'
-          : 'Conecta el micro-proxy de Cloud Run + Gemini en Bóveda para leer fotos de tickets.',
-      }
-    }
-
+    // 2) OCR 100% local en WebAssembly (tesseract.js cargado bajo demanda — la foto jamás sale del dispositivo)
     try {
-      const proxyUrl = this.getProxyUrl(settings)
-      const headers = await this.getAuthHeaders()
-      const res = await fetch(`${proxyUrl}/api/ai/parse-entry`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          imageBase64: compressed.base64,
-          mimeType: compressed.mimeType,
-          today: todayStr,
-          defaultCurrency: currency,
-        }),
+      onProgress?.('Preparando imagen en tu dispositivo…')
+      const { blob } = await compressImageForAi(file)
+      onProgress?.('Cargando motor OCR local…')
+      const { createWorker } = await import('tesseract.js')
+      const worker = await createWorker('spa', undefined, {
+        logger: (m) => {
+          if (m.status === 'recognizing text' && typeof m.progress === 'number') {
+            onProgress?.(`Leyendo texto del ticket (${Math.round(m.progress * 100)}%)…`)
+          }
+        },
       })
-      if (!res.ok) {
-        const errText = await res.text().catch(() => '')
+      let rawText = ''
+      try {
+        const result = await worker.recognize(blob)
+        rawText = result.data?.text ?? ''
+      } finally {
+        await worker.terminate()
+      }
+
+      if (!rawText.trim()) {
         return {
-          message: errText || 'El micro-proxy de Cloud Run no pudo procesar el ticket.',
+          message: 'No se detectó texto legible. Intenta con mejor luz o captura más cercana.',
         }
       }
-      const data = (await res.json()) as { entry?: Record<string, unknown> }
-      if (!data.entry) {
-        return { message: 'No se detectaron montos claros en la imagen.' }
-      }
+
+      const synthetic = extractReceiptSummaryText(rawText)
+      const parsed = quickEntryParser.parse(synthetic, new Date(), currency)
       return {
-        entry: this.mergeParsedWithCatalog(data.entry, emptyFallback, 'cloud-gemini'),
+        entry: {
+          ...parsed,
+          cycle: 'once',
+          markAsPaid: true,
+          engine: 'local-ocr',
+          notes: `OCR local: ${rawText.replace(/\s+/g, ' ').trim().slice(0, 90)}`,
+        },
       }
     } catch {
-      return { message: 'No se pudo conectar con el micro-proxy de Cloud Run.' }
+      return {
+        message: 'No se pudo ejecutar el OCR local en este navegador. Intenta escribir o dictar el movimiento.',
+      }
     }
   }
 
@@ -604,33 +632,13 @@ export class HybridAiService {
         Math.max(0, lifestyleBudget.treats)
       : 0
 
-    // Payload numérico 100% anónimo (nunca incluye notas ni descripciones privadas)
-    const anonymousMetrics = {
-      currency,
-      monthlyIncome: Math.round(stats.monthlyIncome),
-      monthlyOutflows: Math.round(stats.monthlyTotal),
-      monthlySubs: Math.round(stats.monthlySubs),
-      monthlyExpenses: Math.round(stats.monthlyExpenses),
-      lifestyleTotal: Math.round(lifestyleTotal),
-      savingsGoal: Math.round(goal),
-      duplicateAlerts: stats.duplicates.length,
-      currMonth: stats.comparison.currLabel,
-      prevMonth: stats.comparison.prevLabel,
-      outflowDeltaPct: stats.comparison.outflowDeltaPct !== null ? Math.round(stats.comparison.outflowDeltaPct) : null,
-      topCategories: stats.categories.slice(0, 4).map((c) => ({ name: c.name, pct: Math.round(c.pct) })),
-    }
-
     const metricsNarrative =
-      `Resumen financiero del mes (${anonymousMetrics.currMonth}) en ${currency}: ` +
-      `Ingresos mensuales ${anonymousMetrics.monthlyIncome}, egresos fijos ${anonymousMetrics.monthlyOutflows} ` +
-      `(suscripciones ${anonymousMetrics.monthlySubs}, otros ${anonymousMetrics.monthlyExpenses}), ` +
-      `presupuesto de estilo de vida ${anonymousMetrics.lifestyleTotal}, meta de ahorro ${anonymousMetrics.savingsGoal}. ` +
-      `Alertas de duplicados: ${anonymousMetrics.duplicateAlerts}. ` +
-      (anonymousMetrics.outflowDeltaPct !== null
-        ? `Cambio vs ${anonymousMetrics.prevMonth}: ${anonymousMetrics.outflowDeltaPct}%.`
-        : '')
+      `Resumen financiero del mes (${stats.comparison.currLabel}) en ${currency}: ` +
+      `Ingresos mensuales ${Math.round(stats.monthlyIncome)}, egresos fijos ${Math.round(stats.monthlyTotal)} ` +
+      `(suscripciones ${Math.round(stats.monthlySubs)}, otros ${Math.round(stats.monthlyExpenses)}), ` +
+      `presupuesto de estilo de vida ${Math.round(lifestyleTotal)}, meta de ahorro ${Math.round(goal)}. ` +
+      `Alertas de duplicados: ${stats.duplicates.length}.`
 
-    // 1) Capa on-device: Chrome Summarizer API o LanguageModel
     const sum = getGlobalSummarizer()
     if (sum?.availability && sum?.create) {
       try {
@@ -663,7 +671,7 @@ export class HybridAiService {
           }
         }
       } catch {
-        // Probar siguiente capa
+        // Fallback siguiente
       }
     }
 
@@ -705,32 +713,6 @@ export class HybridAiService {
           }
         }
       } catch {
-        // Probar nube o fallback determinístico
-      }
-    }
-
-    // 2) Capa nube opt-in: solo totales anónimos
-    if (this.canUseCloud(settings)) {
-      try {
-        const proxyUrl = this.getProxyUrl(settings)
-        const headers = await this.getAuthHeaders()
-        const res = await fetch(`${proxyUrl}/api/ai/summarize`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ metrics: anonymousMetrics }),
-        })
-        if (res.ok) {
-          const data = (await res.json()) as Partial<MonthlySummaryReport>
-          if (data.headline && Array.isArray(data.bullets) && data.bullets.length > 0) {
-            return {
-              headline: data.headline,
-              bullets: data.bullets.slice(0, 3),
-              tip: data.tip || fallback.tip,
-              engine: 'cloud-gemini',
-            }
-          }
-        }
-      } catch {
         // Fallback offline
       }
     }
@@ -752,17 +734,6 @@ export class HybridAiService {
       return { text: fallbackText, engine: 'offline-rules' }
     }
 
-    const anonymousPayload = {
-      currency,
-      totalBalance: advice.totalBalance,
-      reservedTotal: advice.reservedTotal,
-      remaining: advice.remaining,
-      isShort: advice.isShort,
-      shortBy: advice.shortBy,
-      pendingCount,
-      monthlySavingsGoal: goal,
-    }
-
     const lm = getGlobalLanguageModel()
     if (lm?.availability && lm?.create) {
       try {
@@ -781,26 +752,6 @@ export class HybridAiService {
             }
           } finally {
             session.destroy?.()
-          }
-        }
-      } catch {
-        // Probar siguiente capa
-      }
-    }
-
-    if (this.canUseCloud(settings)) {
-      try {
-        const proxyUrl = this.getProxyUrl(settings)
-        const headers = await this.getAuthHeaders()
-        const res = await fetch(`${proxyUrl}/api/ai/advise`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(anonymousPayload),
-        })
-        if (res.ok) {
-          const data = (await res.json()) as { advice?: string }
-          if (data.advice && data.advice.trim().length > 10) {
-            return { text: data.advice.trim(), engine: 'cloud-gemini' }
           }
         }
       } catch {

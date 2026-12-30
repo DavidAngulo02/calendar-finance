@@ -14,6 +14,7 @@ import type {
 } from '../types'
 import {
   APP_CONFIG,
+  currencyService,
   hybridAiService,
   moneyAdvisorService,
   recurrenceEngine,
@@ -132,8 +133,19 @@ export const MoneySplitterSheet: React.FC<MoneySplitterSheetProps> = ({
   )
 
   const selectedTotal = useMemo(
-    () => selectedItems.reduce((sum, o) => sum + recurrenceEngine.getOccurrenceAmount(o), 0),
-    [selectedItems]
+    () =>
+      selectedItems.reduce(
+        (sum, o) =>
+          sum +
+          currencyService.convert(
+            recurrenceEngine.getOccurrenceAmount(o),
+            o.entry.currency,
+            currency,
+            vaultSettings?.exchangeRates
+          ),
+        0
+      ),
+    [selectedItems, currency, vaultSettings?.exchangeRates]
   )
 
   const advice = useMemo(
@@ -483,9 +495,7 @@ export const MoneySplitterSheet: React.FC<MoneySplitterSheetProps> = ({
                         <span style={{ color: 'var(--accent)' }}>
                           {aiAdvice.engine === 'chrome-local'
                             ? 'Chrome IA Local (100% privado)'
-                            : aiAdvice.engine === 'cloud-gemini'
-                              ? 'Gemini Cloud (totales anónimos)'
-                              : 'Recomendación local'}
+                            : 'Recomendación local'}
                         </span>
                       </div>
                       <p>{aiAdvice.text}</p>

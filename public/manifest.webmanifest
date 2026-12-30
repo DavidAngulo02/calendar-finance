@@ -32,6 +32,13 @@
   ],
   "shortcuts": [
     {
+      "name": "Registro rápido",
+      "short_name": "Rápido",
+      "description": "Anotar gasto o ingreso por texto, voz o foto de ticket",
+      "url": "/?action=quick-add",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
       "name": "Nuevo pago",
       "short_name": "Pago",
       "description": "Registrar una suscripción o gasto",

@@ -8,6 +8,7 @@ import type {
 import { APP_CONFIG } from '../config/app.config'
 import { CryptoEngine, cryptoEngine } from '../crypto/CryptoEngine'
 import { deviceKeyStore } from '../crypto/DeviceKeyStore'
+import { biometricAuthService, type QuickUnlockMethod } from './BiometricAuthService'
 import { SubscriptionModel } from '../domain/SubscriptionModel'
 import type { IVaultRepository } from '../repositories/IVaultRepository'
 import { VaultRepositoryFactory } from '../repositories/VaultRepositoryFactory'
@@ -28,8 +29,10 @@ export type BootResult =
       kind: 'locked'
       mode: VaultMode
       email: string
+      userId?: string
       envelope: EncryptedEnvelope
       deviceRemembered: boolean
+      quickUnlockMethod?: QuickUnlockMethod
     }
   | ({
       kind: 'unlocked'
@@ -76,11 +79,24 @@ export class VaultService {
       const envelope = await this.repository.fetchEnvelope(user.id)
       if (!envelope) return { kind: 'needs_vault_setup', mode: 'supabase', email }
 
-      const auto = await this.tryAutoUnlock(user.id, envelope)
+      const quickMethod = biometricAuthService.getConfiguredMethod(user.id)
+      const isTrusted = await this.hasValidTrustedKey(user.id, envelope)
+      if (isTrusted && quickMethod !== 'none') {
+        return {
+          kind: 'locked',
+          mode: 'supabase',
+          email,
+          userId: user.id,
+          envelope,
+          deviceRemembered: true,
+          quickUnlockMethod: quickMethod,
+        }
+      }
+      const auto = isTrusted ? await this.tryAutoUnlock(user.id, envelope) : null
       if (auto) {
         return { kind: 'unlocked', mode: 'supabase', email, userId: user.id, deviceRemembered: true, ...auto }
       }
-      return { kind: 'locked', mode: 'supabase', email, envelope, deviceRemembered: false }
+      return { kind: 'locked', mode: 'supabase', email, userId: user.id, envelope, deviceRemembered: false, quickUnlockMethod: 'none' }
     }
 
     const local = VaultRepositoryFactory.local.getStoredSession()
@@ -92,7 +108,20 @@ export class VaultService {
       }
     }
     const localUserId = APP_CONFIG.storageKeys.localUserId
-    const auto = await this.tryAutoUnlock(localUserId, local.envelope)
+    const localQuickMethod = biometricAuthService.getConfiguredMethod(localUserId)
+    const localTrusted = await this.hasValidTrustedKey(localUserId, local.envelope)
+    if (localTrusted && localQuickMethod !== 'none') {
+      return {
+        kind: 'locked',
+        mode: 'local',
+        email: local.email,
+        userId: localUserId,
+        envelope: local.envelope,
+        deviceRemembered: true,
+        quickUnlockMethod: localQuickMethod,
+      }
+    }
+    const auto = localTrusted ? await this.tryAutoUnlock(localUserId, local.envelope) : null
     if (auto) {
       return {
         kind: 'unlocked',
@@ -107,8 +136,10 @@ export class VaultService {
       kind: 'locked',
       mode: 'local',
       email: local.email,
+      userId: localUserId,
       envelope: local.envelope,
       deviceRemembered: false,
+      quickUnlockMethod: 'none',
     }
   }
 
@@ -295,6 +326,7 @@ export class VaultService {
 
   public async forgetDevice(userId: string): Promise<void> {
     await deviceKeyStore.remove(userId)
+    biometricAuthService.disable(userId)
   }
 
   public async isDeviceRemembered(userId: string): Promise<boolean> {
@@ -410,6 +442,34 @@ export class VaultService {
   public clearLocal(): void {
     VaultRepositoryFactory.local.clear()
     void deviceKeyStore.remove(APP_CONFIG.storageKeys.localUserId)
+    biometricAuthService.disable(APP_CONFIG.storageKeys.localUserId)
+  }
+
+  public async unlockTrustedDevice(
+    userId: string,
+    envelope: EncryptedEnvelope
+  ): Promise<UnlockedVaultData & { userId: string; deviceRemembered: boolean }> {
+    const hydrated = await this.tryAutoUnlock(userId, envelope)
+    if (!hydrated) {
+      throw new Error('La llave de este dispositivo expiró. Usa tu frase maestra.')
+    }
+    return { userId, deviceRemembered: true, ...hydrated }
+  }
+
+  private async hasValidTrustedKey(
+    userId: string,
+    envelope: EncryptedEnvelope
+  ): Promise<boolean> {
+    if (!deviceKeyStore.isSupported()) return false
+    const saved = await deviceKeyStore.get(userId)
+    if (!saved) return false
+    const currentFingerprint = await this.crypto.getVaultFingerprint(envelope)
+    if (saved.vaultFingerprint !== currentFingerprint) {
+      await deviceKeyStore.remove(userId)
+      biometricAuthService.disable(userId)
+      return false
+    }
+    return true
   }
 
   private async rememberDeviceKey(

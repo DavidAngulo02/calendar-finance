@@ -1,4 +1,4 @@
-const CACHE_NAME = 'calendar-finance-v20';
+const CACHE_NAME = 'calendar-finance-v21';
 const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -71,6 +71,7 @@ self.addEventListener('push', (event) => {
   let payload = {
     title: 'Calendar Finance',
     body: 'Tienes un pago próximo por revisar en tu calendario.',
+    url: '/?tab=calendar',
   }
   try {
     if (event.data) {
@@ -78,6 +79,7 @@ self.addEventListener('push', (event) => {
       payload = {
         title: typeof data.title === 'string' && data.title ? data.title : payload.title,
         body: typeof data.body === 'string' && data.body ? data.body : payload.body,
+        url: typeof data.url === 'string' && data.url.startsWith('/') ? data.url : payload.url,
       }
     }
   } catch {
@@ -89,18 +91,26 @@ self.addEventListener('push', (event) => {
       icon: '/icon-192.png',
       badge: '/icon-192.png',
       tag: 'calendar-finance-push',
+      data: { url: payload.url },
     })
   )
 })
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const targetUrl =
+    (event.notification.data && typeof event.notification.data.url === 'string'
+      ? event.notification.data.url
+      : '/') || '/';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       if (clients.length > 0) {
+        if ('navigate' in clients[0] && targetUrl !== '/') {
+          clients[0].navigate(targetUrl).catch(() => {});
+        }
         return clients[0].focus();
       }
-      return self.clients.openWindow('/');
+      return self.clients.openWindow(targetUrl);
     })
   );
 });
