@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Check,
@@ -80,17 +80,38 @@ export const MoneySplitterSheet: React.FC<MoneySplitterSheetProps> = ({
   const [applyingPaid, setApplyingPaid] = useState(false)
   const [aiAdvice, setAiAdvice] = useState<BalanceAdviceResponse | null>(null)
   const [aiBusy, setAiBusy] = useState(false)
+  const wasOpenRef = useRef(false)
 
-  // Al abrir el sheet, sincronizamos el saldo guardado y preseleccionamos solo pendientes reales
-  // (no auto-marcamos gastos únicos de fechas pasadas para evitar descontarlos dos veces)
+  // Solo reiniciamos el estado en la transición cerrado -> abierto para que escribir
+  // en el saldo (que persiste vía onSaveBalance) o marcar "Ya lo pagué" no borre
+  // decimales, casillas desmarcadas, estrategia elegida ni consejo IA.
+  // (No auto-marcamos gastos únicos pasados para evitar descontarlos dos veces.)
+  useEffect(() => {
+    if (open && !wasOpenRef.current) {
+      setBalanceInput(savedBalance && savedBalance > 0 ? String(savedBalance) : '')
+      setSelectedKeys(new Set(pendingOutflows.filter((o) => !isPastOnce(o)).map(occKey)))
+      setActiveStrategyId(lifestyleBudget ? 'lifestyle' : 'balanced')
+      setAiAdvice(null)
+      setAiBusy(false)
+    }
+    wasOpenRef.current = open
+  }, [open, savedBalance, pendingOutflows, lifestyleBudget])
+
+  // Si un pendiente deja de existir mientras el sheet está abierto, solo lo quitamos
+  // de la selección sin volver a marcar movimientos que el usuario desmarcó.
   useEffect(() => {
     if (!open) return
-    setBalanceInput(savedBalance && savedBalance > 0 ? String(savedBalance) : '')
-    setSelectedKeys(new Set(pendingOutflows.filter((o) => !isPastOnce(o)).map(occKey)))
-    setActiveStrategyId(lifestyleBudget ? 'lifestyle' : 'balanced')
-    setAiAdvice(null)
-    setAiBusy(false)
-  }, [open, savedBalance, pendingOutflows.length, lifestyleBudget])
+    const validKeys = new Set(pendingOutflows.map(occKey))
+    setSelectedKeys((prev) => {
+      let changed = false
+      const next = new Set<string>()
+      for (const key of prev) {
+        if (validKeys.has(key)) next.add(key)
+        else changed = true
+      }
+      return changed ? next : prev
+    })
+  }, [open, pendingOutflows])
 
   const parsedBalance = useMemo(() => parseDecimalInput(balanceInput) ?? 0, [balanceInput])
 
@@ -132,21 +153,28 @@ export const MoneySplitterSheet: React.FC<MoneySplitterSheetProps> = ({
     [pendingOutflows, selectedKeys]
   )
 
-  const selectedTotal = useMemo(
-    () =>
-      selectedItems.reduce(
-        (sum, o) =>
-          sum +
-          currencyService.convert(
-            recurrenceEngine.getOccurrenceAmount(o),
-            o.entry.currency,
-            currency,
-            vaultSettings?.exchangeRates
-          ),
-        0
-      ),
-    [selectedItems, currency, vaultSettings?.exchangeRates]
-  )
+  const occurrenceAmounts = useMemo(() => {
+    const map = new Map<string, { raw: number; converted: number }>()
+    for (const occ of pendingOutflows) {
+      const raw = recurrenceEngine.getOccurrenceAmount(occ)
+      const converted = currencyService.convert(
+        raw,
+        occ.entry.currency,
+        currency,
+        vaultSettings?.exchangeRates
+      )
+      map.set(occKey(occ), { raw, converted })
+    }
+    return map
+  }, [pendingOutflows, currency, vaultSettings?.exchangeRates])
+
+  const selectedTotal = useMemo(() => {
+    const sum = selectedItems.reduce(
+      (acc, o) => acc + (occurrenceAmounts.get(occKey(o))?.converted ?? 0),
+      0
+    )
+    return Math.round(sum * 100) / 100
+  }, [selectedItems, occurrenceAmounts])
 
   const advice = useMemo(
     () =>
@@ -321,7 +349,10 @@ export const MoneySplitterSheet: React.FC<MoneySplitterSheetProps> = ({
                     {pendingOutflows.map((occ) => {
                       const key = occKey(occ)
                       const checked = selectedKeys.has(key)
-                      const amount = recurrenceEngine.getOccurrenceAmount(occ)
+                      const amounts = occurrenceAmounts.get(key)
+                      const amount = amounts?.raw ?? recurrenceEngine.getOccurrenceAmount(occ)
+                      const convertedAmount = amounts?.converted ?? amount
+                      const isForeignCurrency = occ.entry.currency !== currency
                       const pastOnce = isPastOnce(occ)
                       return (
                         <div
@@ -400,8 +431,16 @@ export const MoneySplitterSheet: React.FC<MoneySplitterSheetProps> = ({
                               className="text-[13.5px] font-bold tabular-nums"
                               style={{ color: checked ? 'var(--text-primary)' : 'var(--text-muted)' }}
                             >
-                              {formatMoney(amount)}
+                              {formatMoney(convertedAmount)}
                             </div>
+                            {isForeignCurrency && (
+                              <div
+                                className="text-[10px] tabular-nums"
+                                style={{ color: 'var(--text-muted)' }}
+                              >
+                                {recurrenceEngine.formatMoney(amount, occ.entry.currency)} {occ.entry.currency}
+                              </div>
+                            )}
                             {pastOnce && onMarkAlreadyPaid && (
                               <button
                                 type="button"
@@ -419,7 +458,7 @@ export const MoneySplitterSheet: React.FC<MoneySplitterSheetProps> = ({
                   </div>
                 )}
 
-                {selectedItems.length > 0 && parsedBalance >= selectedTotal && parsedBalance > 0 && (
+                {selectedItems.length > 0 && !advice.isShort && parsedBalance > 0 && (
                   <button
                     type="button"
                     onClick={handleConfirmPaid}
