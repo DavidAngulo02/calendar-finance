@@ -1,8 +1,9 @@
 import type { BillingCycle, CurrencyCode, ThemeMode, VaultSettings } from '../../types'
+import { CURRENT_VERSION } from '../../data/changelog'
 
 export const APP_CONFIG = Object.freeze({
   appName: 'Calendar Finance',
-  version: '1.0.0',
+  version: CURRENT_VERSION,
   author: 'David Angulo',
   githubUrl: 'https://github.com/DavidAngulo02/calendar-finance',
   crypto: Object.freeze({
@@ -23,6 +24,7 @@ export const APP_CONFIG = Object.freeze({
     fcmSubscription: 'calendar_finance_push_subscription_v1',
     fxRatesCache: 'calendar_finance_fx_cache_v1',
     quickUnlockPrefix: 'calendar_finance_quick_unlock_v1:',
+    lastSeenVersion: 'calendar_finance_last_seen_version_v1',
     localUserId: 'local-user',
     localFallbackEmail: 'boveda-local@dispositivo',
   }),

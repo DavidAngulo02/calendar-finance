@@ -68,6 +68,13 @@ export function App() {
   const [hidePaid, setHidePaid] = useState(false)
   const [calendarFilter, setCalendarFilter] = useState<CalendarFilter>('all')
   const [savingsCardExpanded, setSavingsCardExpanded] = useState(true)
+  const [hasUnseenVersion, setHasUnseenVersion] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(APP_CONFIG.storageKeys.lastSeenVersion) !== APP_CONFIG.version
+    } catch {
+      return false
+    }
+  })
   const [toast, setToast] = useState<UndoToastState | null>(null)
   const toastTimerRef = useRef<number | null>(null)
   const toastSeqRef = useRef(0)
@@ -1166,6 +1173,8 @@ export function App() {
                   lockVault()
                 }}
                 onSignOut={signOut}
+                hasUnseenChangelog={hasUnseenVersion}
+                onSeenChangelog={() => setHasUnseenVersion(false)}
               />
             </Suspense>
           )}
@@ -1217,6 +1226,8 @@ export function App() {
             active={tab === 'vault'}
             icon={<ShieldCheck className="w-5 h-5" />}
             label="Bóveda"
+            badge={hasUnseenVersion}
+            ariaLabel={hasUnseenVersion ? 'Bóveda, hay nuevas notas de versión' : undefined}
             onClick={() => setTab('vault')}
           />
         </div>
@@ -1284,21 +1295,34 @@ function NavButton({
   active,
   icon,
   label,
+  badge = false,
+  ariaLabel,
   onClick,
 }: {
   active: boolean
   icon: React.ReactNode
   label: string
+  badge?: boolean
+  ariaLabel?: string
   onClick: () => void
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      aria-label={ariaLabel}
       className="relative flex flex-col items-center justify-center gap-0.5 w-14 py-1 rounded-2xl cursor-pointer transition-colors"
       style={{ color: active ? 'var(--accent)' : 'var(--text-muted)' }}
     >
-      {icon}
+      <span className="relative inline-flex">
+        {icon}
+        {badge && (
+          <span
+            aria-hidden="true"
+            className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-[var(--bg-surface)]"
+          />
+        )}
+      </span>
       <span className="text-[10px] font-semibold tracking-tight">{label}</span>
     </button>
   )

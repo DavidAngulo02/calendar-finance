@@ -13,6 +13,7 @@ import {
   Eye,
   FileSpreadsheet,
   Fingerprint,
+  History,
   KeyRound,
   Lock,
   LogOut,
@@ -54,8 +55,10 @@ import {
   type QuickUnlockMethod,
 } from '../core'
 import { csvImportService, type CsvImportResult } from '../core/services/CsvImportService'
+import { CHANGELOG } from '../data/changelog'
 import { parseDecimalInput, toLocalDateStr } from '../lib/format'
 import { hapticSuccess, hapticTap } from '../lib/haptics'
+import { ChangelogSheet } from './ChangelogSheet'
 import { CsvImportSheet } from './CsvImportSheet'
 import { BottomSheet, MoneyInput, ToggleSwitch } from './ui'
 
@@ -90,6 +93,8 @@ interface VaultSettingsViewProps {
   }) => Promise<void>
   onLockVault: () => void
   onSignOut: () => void
+  hasUnseenChangelog?: boolean
+  onSeenChangelog?: () => void
 }
 
 export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
@@ -111,6 +116,8 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
   onFreshStart,
   onLockVault,
   onSignOut,
+  hasUnseenChangelog = false,
+  onSeenChangelog,
 }) => {
   const [fingerprint, setFingerprint] = useState('...')
   const [inspectorOpen, setInspectorOpen] = useState(false)
@@ -137,6 +144,18 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
   const [pinDraft, setPinDraft] = useState('')
   const [csvResult, setCsvResult] = useState<CsvImportResult | null>(null)
   const [csvSheetOpen, setCsvSheetOpen] = useState(false)
+  const [changelogOpen, setChangelogOpen] = useState(false)
+
+  const openChangelog = () => {
+    hapticTap()
+    setChangelogOpen(true)
+    try {
+      window.localStorage.setItem(APP_CONFIG.storageKeys.lastSeenVersion, APP_CONFIG.version)
+    } catch {
+      // Ignore storage errors (e.g. private browsing)
+    }
+    onSeenChangelog?.()
+  }
 
   useEffect(() => {
     cryptoEngine.getVaultFingerprint(envelope).then(setFingerprint)
@@ -1277,6 +1296,49 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
         </section>
       )}
 
+      {/* Novedades / Notas de la versión */}
+      <section>
+        <div className="text-[10.5px] font-bold tracking-wider px-1 mb-1.5" style={{ color: 'var(--text-muted)' }}>
+          NOVEDADES
+        </div>
+        <button
+          type="button"
+          onClick={openChangelog}
+          className="w-full min-h-[44px] rounded-[22px] p-4 calendar-card-surface flex items-center justify-between gap-3 text-left cursor-pointer active:scale-[0.99] transition-transform"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <span
+              className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0"
+              style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+            >
+              <History className="w-4.5 h-4.5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center flex-wrap gap-1.5">
+                <span className="text-[14px] font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                  Notas de la versión
+                </span>
+                <span
+                  className="px-1.5 py-0.5 rounded-md text-[10.5px] font-bold tabular-nums shrink-0"
+                  style={{ background: 'var(--bg-pill)', color: 'var(--text-secondary)' }}
+                >
+                  v{APP_CONFIG.version}
+                </span>
+                {hasUnseenChangelog && (
+                  <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide bg-emerald-500/15 text-emerald-400 shrink-0">
+                    Nueva
+                  </span>
+                )}
+              </div>
+              <p className="text-[11.5px] leading-snug mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>
+                {CHANGELOG[0].title}
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+        </button>
+      </section>
+
       {/* Bloquear / Cerrar sesión */}
       <div className="grid grid-cols-2 gap-2.5 pt-1">
         <button
@@ -1307,7 +1369,16 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
         <span className="font-semibold" style={{ color: 'var(--text-secondary)' }}>
           {APP_CONFIG.appName}
         </span>{' '}
-        · v{APP_CONFIG.version} · Hecho por{' '}
+        ·{' '}
+        <button
+          type="button"
+          onClick={openChangelog}
+          className="underline tabular-nums cursor-pointer hover:text-emerald-400 transition-colors"
+          aria-label={`Ver notas de la versión ${APP_CONFIG.version}`}
+        >
+          v{APP_CONFIG.version}
+        </button>{' '}
+        · Hecho por{' '}
         <a
           href={APP_CONFIG.githubUrl}
           target="_blank"
@@ -1507,6 +1578,11 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
             `${newEntries.length} ${newEntries.length === 1 ? 'movimiento importado' : 'movimientos importados'} y cifrados.`
           )
         }}
+      />
+
+      <ChangelogSheet
+        open={changelogOpen}
+        onClose={() => setChangelogOpen(false)}
       />
     </motion.div>
   )

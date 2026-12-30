@@ -1,6 +1,6 @@
 {
   "name": "calendar-finance",
-  "version": "1.0.0",
+  "version": "1.22.0",
   "description": "Calendario animado de suscripciones y gastos con cifrado Zero-Knowledge (E2EE).",
   "author": "David Angulo <https://github.com/DavidAngulo02>",
   "license": "UNLICENSED",
