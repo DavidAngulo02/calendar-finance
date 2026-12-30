@@ -1,4 +1,4 @@
-const CACHE_NAME = 'calendar-finance-v19';
+const CACHE_NAME = 'calendar-finance-v20';
 const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -66,6 +66,32 @@ self.addEventListener('fetch', (event) => {
     );
   }
 });
+
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'Calendar Finance',
+    body: 'Tienes un pago próximo por revisar en tu calendario.',
+  }
+  try {
+    if (event.data) {
+      const data = event.data.json()
+      payload = {
+        title: typeof data.title === 'string' && data.title ? data.title : payload.title,
+        body: typeof data.body === 'string' && data.body ? data.body : payload.body,
+      }
+    }
+  } catch {
+    // Fallback to generic Zero-Knowledge notification text
+  }
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      tag: 'calendar-finance-push',
+    })
+  )
+})
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();

@@ -1,12 +1,26 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useDragControls } from 'framer-motion'
-import { Bell, ChevronDown, Copy, PiggyBank, Search, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import {
+  Bell,
+  Camera,
+  ChevronDown,
+  Copy,
+  Mic,
+  MicOff,
+  PiggyBank,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react'
 import type {
   BillingCycle,
   CurrencyCode,
   EntryKind,
   IconType,
   SubscriptionEntry,
+  VaultSettings,
 } from '../types'
 import {
   BRAND_CATALOG,
@@ -17,7 +31,9 @@ import {
   QUICK_EMOJIS,
   TILE_COLORS,
 } from '../data/catalog'
+import { hybridAiService, type ParsedQuickEntry } from '../core'
 import { CURRENCY_CONFIG, CYCLE_LABELS, toDateStr } from '../lib/dates'
+import { hapticSuccess, hapticTap } from '../lib/haptics'
 import { EntryIcon } from './EntryIcon'
 import { ToggleSwitch } from './ui'
 
@@ -28,6 +44,7 @@ interface EntryModalProps {
   defaultKind?: EntryKind
   defaultCurrency: CurrencyCode
   defaultReminderDays: number
+  vaultSettings?: Partial<VaultSettings>
   onClose: () => void
   onSave: (entry: SubscriptionEntry) => void
   onDelete?: (entryId: string) => void
@@ -41,12 +58,16 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   defaultKind = 'subscription',
   defaultCurrency,
   defaultReminderDays,
+  vaultSettings,
   onClose,
   onSave,
   onDelete,
   onDuplicate,
 }) => {
   const dragControls = useDragControls()
+  const quickInputId = useId()
+  const receiptInputRef = useRef<HTMLInputElement>(null)
+  const stopVoiceRef = useRef<(() => void) | null>(null)
   const [kind, setKind] = useState<EntryKind>(defaultKind)
   const [iconType, setIconType] = useState<IconType>(defaultKind === 'subscription' ? 'brand' : 'emoji')
   const [iconKey, setIconKey] = useState<string>(defaultKind === 'income' ? '💼' : defaultKind === 'expense' ? '🏠' : 'spotify')
@@ -67,13 +88,37 @@ export const EntryModal: React.FC<EntryModalProps> = ({
   const [customEmoji, setCustomEmoji] = useState('')
   const [moreOpen, setMoreOpen] = useState(false)
   const [error, setError] = useState('')
+  const [quickText, setQuickText] = useState('')
+  const [quickBusy, setQuickBusy] = useState(false)
+  const [listening, setListening] = useState(false)
+  const [quickStatus, setQuickStatus] = useState<{
+    message: string
+    tone: 'ok' | 'info' | 'warn'
+    engine?: ParsedQuickEntry['engine']
+  } | null>(null)
+
+  const speechSupported = useMemo(() => hybridAiService.isSpeechInputSupported(), [])
+  const showQuickAdd = !initialEntry && vaultSettings?.aiMode !== 'off'
+
+  const effectiveSettings = useMemo<Partial<VaultSettings>>(
+    () => ({ ...vaultSettings, currency: vaultSettings?.currency ?? defaultCurrency }),
+    [vaultSettings, defaultCurrency]
+  )
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      stopVoiceRef.current?.()
+      stopVoiceRef.current = null
+      setListening(false)
+      return
+    }
     setError('')
     setIconQuery('')
     setCustomEmoji('')
     setMoreOpen(false)
+    setQuickText('')
+    setQuickBusy(false)
+    setQuickStatus(null)
 
     if (initialEntry) {
       setKind(initialEntry.kind)
@@ -128,6 +173,118 @@ export const EntryModal: React.FC<EntryModalProps> = ({
       setActive(true)
     }
   }, [open, initialEntry, defaultDateStr, defaultKind, defaultCurrency, defaultReminderDays])
+
+  const applyParsedQuickEntry = (parsed: ParsedQuickEntry) => {
+    setKind(parsed.kind)
+    setIconType(parsed.iconType)
+    setIconKey(parsed.iconKey)
+    setColor(parsed.color)
+    setTitle(parsed.title)
+    if (parsed.amount !== null) setAmount(String(parsed.amount))
+    if (parsed.currency) setCurrency(parsed.currency)
+    setCycle(parsed.cycle)
+    setStartDate(parsed.startDate)
+    setCategory(parsed.category)
+    setMarkAsPaid(parsed.markAsPaid)
+    setAddToSavings(parsed.addToSavings)
+    if (parsed.notes) setNotes(parsed.notes)
+    setError('')
+
+    const engineLabel =
+      parsed.engine === 'chrome-local'
+        ? 'Chrome IA local'
+        : parsed.engine === 'cloud-gemini'
+          ? 'Gemini Cloud'
+          : 'Motor local'
+    const amountPreview = parsed.amount !== null ? ` · $${parsed.amount}` : ''
+    const paidTag = parsed.cycle === 'once' && parsed.markAsPaid ? ' · Ya pagado' : ''
+    setQuickStatus({
+      tone: 'ok',
+      engine: parsed.engine,
+      message: `${engineLabel}: ${parsed.title}${amountPreview} · ${CYCLE_LABELS[parsed.cycle]}${paidTag}`,
+    })
+  }
+
+  const handleQuickParse = async (overrideText?: string) => {
+    const raw = (overrideText ?? quickText).trim()
+    if (!raw || quickBusy) return
+    hapticTap()
+    setQuickBusy(true)
+    try {
+      const parsed = await hybridAiService.parseQuickText(raw, effectiveSettings)
+      applyParsedQuickEntry(parsed)
+      hapticSuccess()
+    } finally {
+      setQuickBusy(false)
+    }
+  }
+
+  const handleToggleVoice = () => {
+    if (listening) {
+      stopVoiceRef.current?.()
+      stopVoiceRef.current = null
+      setListening(false)
+      return
+    }
+    hapticTap()
+    setQuickStatus({ tone: 'info', message: 'Escuchando en español… dicta monto, nombre y frecuencia.' })
+    setListening(true)
+    let latestTranscript = ''
+    const stop = hybridAiService.startVoiceCapture({
+      onTranscript: (transcript, isFinal) => {
+        latestTranscript = transcript
+        setQuickText(transcript)
+        if (isFinal && transcript.trim()) {
+          handleQuickParse(transcript).catch(() => {})
+        }
+      },
+      onError: (msg) => {
+        setListening(false)
+        setQuickStatus({ tone: 'warn', message: msg })
+      },
+      onEnd: () => {
+        setListening(false)
+        stopVoiceRef.current = null
+        if (latestTranscript.trim()) {
+          setQuickText(latestTranscript)
+        }
+      },
+    })
+    if (!stop) {
+      setListening(false)
+      setQuickStatus({ tone: 'warn', message: 'Tu navegador no soporta dictado por voz.' })
+    } else {
+      stopVoiceRef.current = stop
+    }
+  }
+
+  const handleReceiptSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file || quickBusy) return
+    hapticTap()
+    setQuickBusy(true)
+    setQuickStatus({ tone: 'info', message: 'Leyendo ticket o captura…' })
+    try {
+      const result = await hybridAiService.parseReceiptImage(file, effectiveSettings)
+      if (result.entry) {
+        applyParsedQuickEntry(result.entry)
+        hapticSuccess()
+      } else {
+        setQuickStatus({
+          tone: 'warn',
+          message: result.message || 'No se pudo extraer el movimiento de la imagen.',
+        })
+      }
+    } catch (err) {
+      setQuickStatus({
+        tone: 'warn',
+        message: err instanceof Error ? err.message : 'Error leyendo la imagen.',
+      })
+    } finally {
+      setQuickBusy(false)
+    }
+  }
 
   const isIncome = kind === 'income'
   const categoryOptions = useMemo(
@@ -344,6 +501,131 @@ export const EntryModal: React.FC<EntryModalProps> = ({
             {/* Formulario: cuerpo con scroll + footer fijo */}
             <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
               <div className="flex-1 overflow-y-auto overflow-x-hidden sheet-scroll px-5 py-4 space-y-4">
+                {showQuickAdd && (
+                  <div
+                    className="rounded-2xl p-3 space-y-2 border"
+                    style={{
+                      background: 'var(--bg-surface-elevated)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor={quickInputId}
+                        className="inline-flex items-center gap-1.5 text-[11.5px] font-bold"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} aria-hidden="true" />
+                        <span>Registro rápido inteligente</span>
+                      </label>
+                      <span
+                        className="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0"
+                        style={{ background: 'var(--bg-pill)', color: 'var(--text-muted)' }}
+                      >
+                        {effectiveSettings.aiCloudEnabled ? 'Híbrido (Local + Nube)' : 'Local privado'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <input
+                        id={quickInputId}
+                        name="quickAdd"
+                        type="text"
+                        value={quickText}
+                        onChange={(e) => setQuickText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                            e.preventDefault()
+                            handleQuickParse().catch(() => {})
+                          }
+                        }}
+                        enterKeyHint="done"
+                        placeholder="Ej. ayer gasté 380 en tienda pago único"
+                        className="flex-1 min-w-0 h-[44px] px-3 rounded-xl text-[13.5px] outline-none"
+                        style={{
+                          background: 'var(--bg-surface)',
+                          border: '1px solid var(--border-subtle)',
+                          color: 'var(--text-primary)',
+                        }}
+                      />
+                      {speechSupported && (
+                        <button
+                          type="button"
+                          onClick={handleToggleVoice}
+                          aria-label={listening ? 'Detener dictado por voz' : 'Dictar movimiento por voz'}
+                          aria-pressed={listening}
+                          className={`w-[44px] h-[44px] rounded-xl shrink-0 flex items-center justify-center cursor-pointer transition-colors ${
+                            listening ? 'bg-rose-500/20 text-rose-400' : ''
+                          }`}
+                          style={
+                            listening
+                              ? undefined
+                              : { background: 'var(--bg-pill)', color: 'var(--text-primary)' }
+                          }
+                        >
+                          {listening ? <MicOff className="w-4 h-4" aria-hidden="true" /> : <Mic className="w-4 h-4" aria-hidden="true" />}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={quickBusy}
+                        onClick={() => receiptInputRef.current?.click()}
+                        aria-label="Escanear ticket o captura de pago"
+                        className="w-[44px] h-[44px] rounded-xl shrink-0 flex items-center justify-center cursor-pointer disabled:opacity-50"
+                        style={{ background: 'var(--bg-pill)', color: 'var(--text-primary)' }}
+                      >
+                        <Camera className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                      <input
+                        ref={receiptInputRef}
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        onChange={handleReceiptSelected}
+                        className="sr-only"
+                        tabIndex={-1}
+                        aria-hidden="true"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10.5px] truncate" style={{ color: 'var(--text-muted)' }}>
+                        Escribe, dicta o sube foto de ticket
+                      </span>
+                      <button
+                        type="button"
+                        disabled={!quickText.trim() || quickBusy}
+                        onClick={() => handleQuickParse()}
+                        className="px-3 py-1.5 rounded-xl text-[11.5px] font-bold cursor-pointer disabled:opacity-40 shrink-0 transition-opacity"
+                        style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                      >
+                        {quickBusy ? 'Analizando…' : 'Autocompletar'}
+                      </button>
+                    </div>
+
+                    {quickStatus && (
+                      <div
+                        role="status"
+                        aria-live="polite"
+                        className={`rounded-xl px-2.5 py-2 text-[11.5px] leading-snug ${
+                          quickStatus.tone === 'warn'
+                            ? 'bg-amber-500/12 text-amber-500'
+                            : quickStatus.tone === 'ok'
+                              ? 'bg-emerald-500/12 text-emerald-400'
+                              : ''
+                        }`}
+                        style={
+                          quickStatus.tone === 'info'
+                            ? { background: 'var(--bg-pill)', color: 'var(--text-secondary)' }
+                            : undefined
+                        }
+                      >
+                        {quickStatus.message}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Selector de tipo */}
                 <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl" style={{ background: 'var(--bg-pill)' }}>
                   {(['subscription', 'expense', 'income'] as EntryKind[]).map((k) => {

@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Cpu,
   Database,
   Download,
   Eye,
@@ -18,6 +19,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   Sun,
   Target,
   Upload,
@@ -25,6 +27,7 @@ import {
 } from 'lucide-react'
 import type {
   AccentColor,
+  AiEngineMode,
   CurrencyCode,
   EncryptedEnvelope,
   EncryptedEntryRow,
@@ -36,11 +39,15 @@ import {
   APP_CONFIG,
   cryptoEngine,
   csvExportService,
+  fcmPushService,
+  hybridAiService,
   icsExportService,
   notificationService,
+  type HybridCapabilities,
+  type PushStatusInfo,
 } from '../core'
 import { parseDecimalInput, toLocalDateStr } from '../lib/format'
-import { hapticSuccess } from '../lib/haptics'
+import { hapticSuccess, hapticTap } from '../lib/haptics'
 import { BottomSheet, MoneyInput, ToggleSwitch } from './ui'
 
 const ACCENT_OPTIONS: Array<{ id: AccentColor; label: string; hex: string }> = [
@@ -101,14 +108,23 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
   const [freshBusy, setFreshBusy] = useState(false)
   const [newPassOpen, setNewPassOpen] = useState(false)
   const [techDetailsOpen, setTechDetailsOpen] = useState(false)
+  const [aiAdvancedOpen, setAiAdvancedOpen] = useState(false)
   const [newPass, setNewPass] = useState('')
   const [deviceBusy, setDeviceBusy] = useState(false)
   const [statusMsg, setStatusMsg] = useState('')
   const [notifStatus, setNotifStatus] = useState<string>(notificationService.getPermission())
+  const [pushStatus, setPushStatus] = useState<PushStatusInfo | null>(null)
+  const [aiCaps, setAiCaps] = useState<HybridCapabilities | null>(null)
+  const [modelDownloadPct, setModelDownloadPct] = useState<number | null>(null)
 
   useEffect(() => {
     cryptoEngine.getVaultFingerprint(envelope).then(setFingerprint)
   }, [envelope])
+
+  useEffect(() => {
+    hybridAiService.getCapabilities(settings).then(setAiCaps).catch(() => {})
+    fcmPushService.getStatus().then(setPushStatus).catch(() => {})
+  }, [settings.aiCloudEnabled, settings.aiMode, settings.aiProxyUrl])
 
   const flash = (msg: string) => {
     setStatusMsg(msg)
@@ -610,6 +626,212 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
         </div>
       </section>
 
+      {/* IA HÍBRIDA Y PRIVACIDAD */}
+      <section>
+        <div className="text-[10.5px] font-bold tracking-wider px-1 mb-1.5" style={{ color: 'var(--text-muted)' }}>
+          IA HÍBRIDA Y PRIVACIDAD
+        </div>
+        <div
+          className="rounded-[22px] overflow-hidden divide-y"
+          style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
+        >
+          <div className="p-4 space-y-3" style={{ borderColor: 'var(--border-subtle)' }}>
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0"
+                  style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                >
+                  <Sparkles className="w-4.5 h-4.5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-[14.5px] font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                    Motor inteligente
+                  </h3>
+                  <p className="text-[11px] leading-snug" style={{ color: 'var(--text-muted)' }}>
+                    Chrome IA local primero + motor offline sin conexión.
+                  </p>
+                </div>
+              </div>
+              <span
+                className="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0"
+                style={{ background: 'var(--bg-pill)', color: 'var(--text-secondary)' }}
+              >
+                {aiCaps?.chromePromptApi === 'available'
+                  ? 'Chrome IA lista'
+                  : aiCaps?.chromePromptApi === 'downloadable'
+                    ? 'Modelo local disponible'
+                    : 'Motor offline'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl" style={{ background: 'var(--bg-pill)' }}>
+              {(
+                [
+                  { id: 'hybrid', label: 'Híbrido' },
+                  { id: 'local_only', label: 'Solo local' },
+                  { id: 'off', label: 'Desactivada' },
+                ] as const satisfies Array<{ id: AiEngineMode; label: string }>
+              ).map((opt) => {
+                const active = (settings.aiMode ?? 'hybrid') === opt.id
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      hapticTap()
+                      onUpdateSettings({
+                        aiMode: opt.id,
+                        ...(opt.id !== 'hybrid' ? { aiCloudEnabled: false } : {}),
+                      })
+                    }}
+                    className={`py-2 px-2 rounded-xl text-[12px] font-semibold cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm'
+                        : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                )
+              })}
+            </div>
+
+            {aiCaps?.chromePromptApi === 'downloadable' && (settings.aiMode ?? 'hybrid') !== 'off' && (
+              <button
+                type="button"
+                disabled={modelDownloadPct !== null}
+                onClick={async () => {
+                  hapticTap()
+                  setModelDownloadPct(0)
+                  try {
+                    const next = await hybridAiService.warmUpLocalModel((pct) => setModelDownloadPct(pct))
+                    setAiCaps((prev) => (prev ? { ...prev, chromePromptApi: next } : prev))
+                    flash(
+                      next === 'available'
+                        ? 'Modelo local de Chrome listo sin conexión.'
+                        : 'Estado del modelo actualizado.'
+                    )
+                  } catch {
+                    flash('No se pudo descargar el modelo local de Chrome.')
+                  } finally {
+                    setModelDownloadPct(null)
+                  }
+                }}
+                className="w-full py-2.5 px-3 rounded-xl text-[12px] font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+              >
+                <Cpu className="w-3.5 h-3.5" aria-hidden="true" />
+                {modelDownloadPct !== null
+                  ? `Descargando modelo Chrome (${modelDownloadPct}%)…`
+                  : 'Preparar Chrome IA local (0 bytes en nube)'}
+              </button>
+            )}
+          </div>
+
+          {(settings.aiMode ?? 'hybrid') === 'hybrid' && (
+            <ToggleSwitch
+              checked={Boolean(settings.aiCloudEnabled)}
+              onChange={(checked) => {
+                hapticTap()
+                onUpdateSettings({ aiCloudEnabled: checked })
+                flash(
+                  checked
+                    ? 'IA en la nube activada (opt-in: solo fotos de tickets o totales anónimos).'
+                    : 'IA en la nube desactivada: 100% en tu dispositivo.'
+                )
+              }}
+              label="IA en la nube (Gemini · opt-in)"
+              description="Necesario para fotos de tickets en iPhone/móvil. Solo envía esa foto o totales anónimos; jamás tu bóveda."
+            />
+          )}
+
+          <div style={{ borderColor: 'var(--border-subtle)' }}>
+            <button
+              type="button"
+              onClick={() => setAiAdvancedOpen((v) => !v)}
+              aria-expanded={aiAdvancedOpen}
+              className="w-full flex items-center justify-between px-4 py-3 text-[12.5px] font-medium cursor-pointer"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              <span>Micro-proxy Cloud Run y estado del navegador</span>
+              <ChevronDown
+                className={`w-4 h-4 transition-transform duration-200 ${aiAdvancedOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+            <AnimatePresence initial={false}>
+              {aiAdvancedOpen && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.18 }}
+                  className="overflow-hidden"
+                >
+                  <div className="px-4 pb-4 space-y-2.5 text-[11.5px]">
+                    <div
+                      className="rounded-2xl p-3 grid grid-cols-2 gap-2"
+                      style={{ background: 'var(--bg-surface-elevated)' }}
+                    >
+                      <div>
+                        <div style={{ color: 'var(--text-muted)' }}>Chrome Prompt API</div>
+                        <div className="font-semibold capitalize" style={{ color: 'var(--text-primary)' }}>
+                          {aiCaps?.chromePromptApi ?? 'verificando'}
+                        </div>
+                      </div>
+                      <div>
+                        <div style={{ color: 'var(--text-muted)' }}>Summarizer API</div>
+                        <div className="font-semibold capitalize" style={{ color: 'var(--text-primary)' }}>
+                          {aiCaps?.chromeSummarizerApi ?? 'verificando'}
+                        </div>
+                      </div>
+                      <div>
+                        <div style={{ color: 'var(--text-muted)' }}>Dictado por voz</div>
+                        <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                          {aiCaps?.speechInput ? 'Disponible' : 'No soportado'}
+                        </div>
+                      </div>
+                      <div>
+                        <div style={{ color: 'var(--text-muted)' }}>Proxy Cloud Run</div>
+                        <div
+                          className="font-semibold"
+                          style={{ color: aiCaps?.cloudProxyConfigured ? 'var(--accent)' : 'var(--text-secondary)' }}
+                        >
+                          {aiCaps?.cloudProxyConfigured ? 'Configurado' : 'Pendiente URL'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="ai-proxy-url-input"
+                        className="block text-[11px] font-medium"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        URL de micro-proxy Cloud Run (opcional)
+                      </label>
+                      <input
+                        id="ai-proxy-url-input"
+                        type="url"
+                        value={settings.aiProxyUrl ?? ''}
+                        onChange={(e) => onUpdateSettings({ aiProxyUrl: e.target.value.trim() || undefined })}
+                        placeholder="https://calendar-finance-ai-xxxx.run.app"
+                        className="w-full h-[40px] px-3 rounded-xl text-[12.5px] font-mono outline-none"
+                        style={{
+                          background: 'var(--bg-surface-elevated)',
+                          border: '1px solid var(--border-subtle)',
+                          color: 'var(--text-primary)',
+                        }}
+                      />
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
+      </section>
+
       {/* RECORDATORIOS Y RESPALDOS */}
       <section>
         <div className="text-[10.5px] font-bold tracking-wider px-1 mb-1.5" style={{ color: 'var(--text-muted)' }}>
@@ -636,6 +858,39 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
               : notifStatus === 'unsupported'
                 ? 'No soportado'
                 : 'Activar'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={async () => {
+            hapticTap()
+            const proxyUrl = hybridAiService.getProxyUrl(settings)
+            const res = await fcmPushService.subscribe(proxyUrl)
+            onUpdateSettings({ fcmPushEnabled: res.ok && res.syncedToServer })
+            setPushStatus(await fcmPushService.getStatus())
+            flash(res.message)
+          }}
+          className="w-full flex items-center justify-between px-3.5 py-3 rounded-2xl cursor-pointer text-[13.5px] font-medium"
+          style={{ background: 'var(--bg-surface-elevated)', color: 'var(--text-primary)' }}
+        >
+          <span className="flex items-center gap-2.5">
+            <Smartphone className="w-4 h-4 text-indigo-400" />
+            Push en segundo plano (FCM)
+          </span>
+          <span
+            className="text-[12px] font-semibold shrink-0"
+            style={{
+              color: pushStatus?.hasSubscription ? 'var(--accent)' : 'var(--text-muted)',
+            }}
+          >
+            {!pushStatus?.supported
+              ? 'Requiere PWA'
+              : pushStatus.hasSubscription
+                ? 'Suscrito'
+                : pushStatus.vapidConfigured
+                  ? 'Activar'
+                  : 'Listo (falta VAPID)'}
           </span>
         </button>
 

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import React, { useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
   AlertTriangle,
@@ -7,13 +7,21 @@ import {
   CalendarRange,
   CheckCircle2,
   Plus,
+  Sparkles,
   Target,
   TrendingUp,
   Wallet,
 } from 'lucide-react'
-import type { CurrencyCode, LifestyleBudget, SubscriptionEntry } from '../types'
-import { recurrenceEngine, savingsPlannerService, statsService } from '../core'
+import type { CurrencyCode, LifestyleBudget, SubscriptionEntry, VaultSettings } from '../types'
+import {
+  hybridAiService,
+  recurrenceEngine,
+  savingsPlannerService,
+  statsService,
+  type MonthlySummaryReport,
+} from '../core'
 import { sumLifestyleBudget } from '../lib/format'
+import { hapticTap } from '../lib/haptics'
 import { EntryIcon } from './EntryIcon'
 import { SmartSavingsCard } from './SmartSavingsCard'
 import { InfoTip } from './InfoTip'
@@ -25,6 +33,7 @@ interface StatsViewProps {
   monthlySavingsGoal?: number
   savingsStartDate?: string
   lifestyleBudget?: LifestyleBudget
+  vaultSettings?: Partial<VaultSettings>
   onSaveLifestyleBudget?: (budget: LifestyleBudget) => void
   onSaveSavingsStartDate?: (dateStr: string | undefined) => void
   onApplySavingsGoal?: (monthlyGoal: number) => void
@@ -53,6 +62,7 @@ export const StatsView: React.FC<StatsViewProps> = ({
   monthlySavingsGoal = 0,
   savingsStartDate,
   lifestyleBudget,
+  vaultSettings,
   onSaveLifestyleBudget,
   onSaveSavingsStartDate,
   onApplySavingsGoal,
@@ -62,8 +72,26 @@ export const StatsView: React.FC<StatsViewProps> = ({
   onOpenSplitter,
 }) => {
   const stats = useMemo(() => statsService.compute(entries), [entries])
+  const [aiReport, setAiReport] = useState<MonthlySummaryReport | null>(null)
+  const [aiBusy, setAiBusy] = useState(false)
   const subsShare = stats.subsSharePct
   const formatMoney = (val: number, cur: CurrencyCode) => recurrenceEngine.formatMoney(val, cur)
+
+  const handleGenerateAiSummary = async () => {
+    if (aiBusy) return
+    hapticTap()
+    setAiBusy(true)
+    try {
+      const report = await hybridAiService.summarizeMonth(stats, lifestyleBudget, {
+        ...vaultSettings,
+        currency,
+        monthlySavingsGoal,
+      })
+      setAiReport(report)
+    } finally {
+      setAiBusy(false)
+    }
+  }
 
   const lifestyleTotal = useMemo(() => sumLifestyleBudget(lifestyleBudget), [lifestyleBudget])
 
@@ -567,6 +595,82 @@ export const StatsView: React.FC<StatsViewProps> = ({
         </button>
       )}
       </div>
+
+      {/* Diagnóstico inteligente del mes (Híbrido: Chrome IA local / Cloud anónimo / Motor local) */}
+      {vaultSettings?.aiMode !== 'off' && (
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[10.5px] font-bold tracking-wider uppercase" style={{ color: 'var(--text-muted)' }}>
+              Resumen inteligente
+            </span>
+            <InfoTip
+              title="Diagnóstico Híbrido"
+              description="Analiza tus totales del mes directamente en tu dispositivo con Chrome Built-in AI o nuestro motor local. Si activaste IA en la nube en Bóveda, envía solo totales numéricos anónimos sin descripciones."
+            />
+          </div>
+
+          <div className="rounded-[22px] p-4 calendar-card-surface space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                  style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                >
+                  <Sparkles className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[13.5px] font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                    {aiReport ? aiReport.headline : 'Diagnóstico de tu mes'}
+                  </div>
+                  <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                    {aiReport
+                      ? aiReport.engine === 'chrome-local'
+                        ? 'Procesado 100% local en Chrome'
+                        : aiReport.engine === 'cloud-gemini'
+                          ? 'Gemini Cloud · Solo totales anónimos'
+                          : 'Motor financiero local'
+                      : vaultSettings?.aiCloudEnabled
+                        ? 'Híbrido activo · Local + Gemini anónimo'
+                        : '100% privado en tu dispositivo'}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={aiBusy}
+                onClick={handleGenerateAiSummary}
+                className="px-3 py-1.5 rounded-full text-[11.5px] font-bold shrink-0 cursor-pointer disabled:opacity-50"
+                style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+              >
+                {aiBusy ? 'Analizando…' : aiReport ? 'Actualizar' : 'Analizar mes'}
+              </button>
+            </div>
+
+            {aiReport && (
+              <div className="space-y-2 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                <ul className="space-y-1.5 text-[12px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                  {aiReport.bullets.map((bullet, idx) => (
+                    <li key={idx} className="flex items-start gap-2">
+                      <span
+                        className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0"
+                        style={{ background: 'var(--accent)' }}
+                        aria-hidden="true"
+                      />
+                      <span>{bullet}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p
+                  className="text-[11.5px] font-medium rounded-xl px-3 py-2"
+                  style={{ background: 'var(--bg-surface-elevated)', color: 'var(--text-primary)' }}
+                >
+                  {aiReport.tip}
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Comparativa mes actual vs mes anterior */}
       <div className="space-y-1.5">

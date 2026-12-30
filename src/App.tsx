@@ -1095,6 +1095,7 @@ export function App() {
                 monthlySavingsGoal={settings.monthlySavingsGoal ?? 0}
                 savingsStartDate={settings.savingsStartDate}
                 lifestyleBudget={settings.lifestyleBudget}
+                vaultSettings={settings}
                 onSaveLifestyleBudget={(lifestyleBudget) => updateSettings({ lifestyleBudget })}
                 onSaveSavingsStartDate={(savingsStartDate) => updateSettings({ savingsStartDate })}
                 onApplySavingsGoal={(monthlySavingsGoal) => {
@@ -1206,6 +1207,7 @@ export function App() {
         defaultKind={newEntryDefaultKind}
         defaultCurrency={settings.currency}
         defaultReminderDays={settings.defaultReminderDays}
+        vaultSettings={settings}
         onClose={() => setEntryModalOpen(false)}
         onSave={saveEntry}
         onDelete={handleDeleteEntry}
@@ -1222,6 +1224,7 @@ export function App() {
           savedBalance={settings.currentBalance}
           lifestyleBudget={settings.lifestyleBudget}
           monthlySavingsGoal={settings.monthlySavingsGoal ?? 0}
+          vaultSettings={settings}
           onSaveBalance={handleSaveBalance}
           onMarkSelectedPaid={handleMarkSplitterPaid}
           onMarkAlreadyPaid={(occ) => handleTogglePaid(occ.entry.id, occ.dateStr)}

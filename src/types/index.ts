@@ -41,6 +41,9 @@ export interface LifestyleBudget {
   treats: number // Antojos / gustos mensual
 }
 
+export type AiEngineMode = 'hybrid' | 'local_only' | 'off'
+export type AiEngineSource = 'chrome-local' | 'cloud-gemini' | 'offline-rules'
+
 export interface VaultSettings {
   currency: CurrencyCode
   theme: ThemeMode
@@ -48,6 +51,7 @@ export interface VaultSettings {
   weekStartsOn: 0 | 1 // 0 = Dom, 1 = Lun
   defaultReminderDays: number
   notificationsEnabled: boolean
+  fcmPushEnabled?: boolean // suscripción push en segundo plano (FCM)
   autoLockMinutes: number // 0 = nunca mientras esté abierta
   showPaidInHero: boolean
   monthlyBudget?: number // tope mensual de egresos (0/undefined = desactivado)
@@ -57,6 +61,9 @@ export interface VaultSettings {
   currentBalance?: number // saldo actual reportado para distribuir pagos y sobrante
   currentBalanceUpdatedAt?: string // ISO timestamp de última actualización del saldo
   displayName?: string
+  aiMode?: AiEngineMode // 'hybrid' (local primero, nube opt-in), 'local_only', 'off'
+  aiCloudEnabled?: boolean // opt-in explícito para fotos de tickets y consejo anónimo vía proxy Cloud Run
+  aiProxyUrl?: string // override opcional del micro-proxy Cloud Run
 }
 
 export interface EncryptedEnvelope {

@@ -10,11 +10,14 @@ import type {
   CurrencyCode,
   LifestyleBudget,
   OccurrenceItem,
+  VaultSettings,
 } from '../types'
 import {
   APP_CONFIG,
+  hybridAiService,
   moneyAdvisorService,
   recurrenceEngine,
+  type BalanceAdviceResponse,
   type MoneyStrategyId,
 } from '../core'
 import { parseDecimalInput } from '../lib/format'
@@ -32,6 +35,7 @@ interface MoneySplitterSheetProps {
   savedBalance?: number
   lifestyleBudget?: LifestyleBudget
   monthlySavingsGoal?: number
+  vaultSettings?: Partial<VaultSettings>
   onSaveBalance: (balance: number | undefined) => void
   onMarkSelectedPaid: (items: OccurrenceItem[], totalAmount: number) => Promise<void>
   onMarkAlreadyPaid?: (item: OccurrenceItem) => Promise<void> | void
@@ -61,6 +65,7 @@ export const MoneySplitterSheet: React.FC<MoneySplitterSheetProps> = ({
   savedBalance,
   lifestyleBudget,
   monthlySavingsGoal = 0,
+  vaultSettings,
   onSaveBalance,
   onMarkSelectedPaid,
   onMarkAlreadyPaid,
@@ -72,6 +77,8 @@ export const MoneySplitterSheet: React.FC<MoneySplitterSheetProps> = ({
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set())
   const [activeStrategyId, setActiveStrategyId] = useState<MoneyStrategyId>('balanced')
   const [applyingPaid, setApplyingPaid] = useState(false)
+  const [aiAdvice, setAiAdvice] = useState<BalanceAdviceResponse | null>(null)
+  const [aiBusy, setAiBusy] = useState(false)
 
   // Al abrir el sheet, sincronizamos el saldo guardado y preseleccionamos solo pendientes reales
   // (no auto-marcamos gastos únicos de fechas pasadas para evitar descontarlos dos veces)
@@ -80,6 +87,8 @@ export const MoneySplitterSheet: React.FC<MoneySplitterSheetProps> = ({
     setBalanceInput(savedBalance && savedBalance > 0 ? String(savedBalance) : '')
     setSelectedKeys(new Set(pendingOutflows.filter((o) => !isPastOnce(o)).map(occKey)))
     setActiveStrategyId(lifestyleBudget ? 'lifestyle' : 'balanced')
+    setAiAdvice(null)
+    setAiBusy(false)
   }, [open, savedBalance, pendingOutflows.length, lifestyleBudget])
 
   const parsedBalance = useMemo(() => parseDecimalInput(balanceInput) ?? 0, [balanceInput])
@@ -420,19 +429,68 @@ export const MoneySplitterSheet: React.FC<MoneySplitterSheetProps> = ({
               {/* 4. Sugerencias para distribuir el sobrante */}
               {advice.strategies.length > 0 && (
                 <div className="space-y-2.5">
-                  <div className="flex items-center justify-between px-0.5">
+                  <div className="flex items-center justify-between gap-2 px-0.5">
                     <span
-                      className="text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1"
+                      className="text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1 min-w-0"
                       style={{ color: 'var(--text-muted)' }}
                     >
-                      <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
-                      ¿Qué hacer con tus {formatMoney(advice.remaining)}?
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+                      <span className="truncate">¿Qué hacer con tus {formatMoney(advice.remaining)}?</span>
                     </span>
+                    {vaultSettings?.aiMode !== 'off' && (
+                      <button
+                        type="button"
+                        disabled={aiBusy}
+                        onClick={async () => {
+                          if (aiBusy) return
+                          hapticTap()
+                          setAiBusy(true)
+                          try {
+                            const res = await hybridAiService.adviseBalance(
+                              advice,
+                              selectedItems.length,
+                              { ...vaultSettings, currency, monthlySavingsGoal }
+                            )
+                            setAiAdvice(res)
+                          } finally {
+                            setAiBusy(false)
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-full text-[10.5px] font-bold shrink-0 cursor-pointer disabled:opacity-50"
+                        style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                      >
+                        {aiBusy ? 'Pensando…' : aiAdvice ? 'Actualizar consejo' : 'Consejo IA'}
+                      </button>
+                    )}
                   </div>
 
                   <p className="text-[11.5px] leading-snug px-0.5" style={{ color: 'var(--text-secondary)' }}>
                     {advice.tip}
                   </p>
+
+                  {aiAdvice && (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className="rounded-2xl p-3 space-y-1 border text-[12px] leading-snug"
+                      style={{
+                        background: 'var(--bg-surface-elevated)',
+                        borderColor: 'var(--accent)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider">
+                        <span style={{ color: 'var(--accent)' }}>
+                          {aiAdvice.engine === 'chrome-local'
+                            ? 'Chrome IA Local (100% privado)'
+                            : aiAdvice.engine === 'cloud-gemini'
+                              ? 'Gemini Cloud (totales anónimos)'
+                              : 'Recomendación local'}
+                        </span>
+                      </div>
+                      <p>{aiAdvice.text}</p>
+                    </div>
+                  )}
 
                   <div className="space-y-2">
                     {advice.strategies.map((strategy) => {

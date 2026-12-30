@@ -22,6 +22,24 @@ export {
   type MoneyStrategy,
   type MoneyStrategyId,
 } from './services/MoneyAdvisorService'
+export {
+  QuickEntryParser,
+  quickEntryParser,
+  type ParsedQuickEntry,
+} from './services/QuickEntryParser'
+export {
+  HybridAiService,
+  hybridAiService,
+  type BuiltInAiAvailability,
+  type HybridCapabilities,
+  type MonthlySummaryReport,
+  type BalanceAdviceResponse,
+} from './services/HybridAiService'
+export {
+  FcmPushService,
+  fcmPushService,
+  type PushStatusInfo,
+} from './services/FcmPushService'
 export { VaultService, vaultService } from './services/VaultService'
 export type { IVaultRepository, EncryptedEntryWrite } from './repositories/IVaultRepository'
 export { VaultRepositoryFactory } from './repositories/VaultRepositoryFactory'
