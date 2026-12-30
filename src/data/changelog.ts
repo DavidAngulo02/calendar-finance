@@ -25,6 +25,22 @@ export interface ReleaseEntry {
  */
 export const CHANGELOG: readonly ReleaseEntry[] = [
   {
+    version: '1.22.1',
+    date: '2026-12-30',
+    title: 'Notas de versión más visibles',
+    source: 'manual',
+    changes: [
+      {
+        type: 'improve',
+        text: 'Acceso rápido a la versión en la parte superior de Bóveda, sin necesidad de desplazarse hasta abajo.',
+      },
+      {
+        type: 'improve',
+        text: 'Enlace discreto con la versión actual y acceso a las notas en la pantalla de inicio de sesión.',
+      },
+    ],
+  },
+  {
     version: '1.22.0',
     date: '2026-12-30',
     title: 'Notas de versión y control de cambios',

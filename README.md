@@ -15,7 +15,7 @@
 <p>
   <a href="https://github.com/DavidAngulo02/calendar-finance/actions/workflows/ci.yml"><img src="https://github.com/DavidAngulo02/calendar-finance/actions/workflows/ci.yml/badge.svg" alt="CI Build" /></a>
   <img src="https://img.shields.io/badge/Autor-David_Angulo-10B981?style=flat-square&logo=github&logoColor=white" alt="Autor David Angulo" />
-  <img src="https://img.shields.io/badge/Version-1.22.0-34D399?style=flat-square" alt="Version 1.22.0" />
+  <img src="https://img.shields.io/badge/Version-1.22.1-34D399?style=flat-square" alt="Version 1.22.1" />
   <img src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=0A0B0E" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />

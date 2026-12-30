@@ -286,12 +286,29 @@ export const VaultSettingsView: React.FC<VaultSettingsViewProps> = ({
                 </p>
               </div>
             </div>
-            <span
-              className="px-2.5 py-1 rounded-full text-[10.5px] font-bold uppercase tracking-wider shrink-0"
-              style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
-            >
-              E2EE
-            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={openChangelog}
+                aria-label={`Ver notas de la versión ${APP_CONFIG.version}${hasUnseenChangelog ? ' (nueva)' : ''}`}
+                className="relative inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold tabular-nums cursor-pointer hover:opacity-85 active:scale-95 transition-all"
+                style={{
+                  background: hasUnseenChangelog ? 'rgba(16, 185, 129, 0.16)' : 'var(--bg-pill)',
+                  color: hasUnseenChangelog ? '#34D399' : 'var(--text-secondary)',
+                }}
+              >
+                {hasUnseenChangelog && (
+                  <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                )}
+                v{APP_CONFIG.version}
+              </button>
+              <span
+                className="px-2.5 py-1 rounded-full text-[10.5px] font-bold uppercase tracking-wider shrink-0"
+                style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+              >
+                E2EE
+              </span>
+            </div>
           </div>
 
           {/* Switch Recordar dispositivo */}

@@ -15,8 +15,9 @@ import {
   Sparkles,
 } from 'lucide-react'
 import type { EncryptedEnvelope, VaultMode } from '../types'
-import { biometricAuthService, cryptoEngine, vaultService, type QuickUnlockMethod } from '../core'
+import { APP_CONFIG, biometricAuthService, cryptoEngine, vaultService, type QuickUnlockMethod } from '../core'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
+import { ChangelogSheet } from './ChangelogSheet'
 import { ToggleSwitch } from './ui'
 
 interface AuthGateProps {
@@ -83,6 +84,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(initialError || '')
   const [info, setInfo] = useState('')
+  const [changelogOpen, setChangelogOpen] = useState(false)
 
   React.useEffect(() => {
     if (initialError) {
@@ -894,6 +896,24 @@ export const AuthGate: React.FC<AuthGateProps> = ({
           </div>
         )}
       </motion.div>
+
+      <button
+        type="button"
+        onClick={() => setChangelogOpen(true)}
+        className="mt-4 inline-flex items-center gap-1.5 px-3 min-h-[36px] rounded-full text-[11.5px] font-medium tabular-nums cursor-pointer hover:opacity-100 opacity-75 transition-opacity"
+        style={{ color: 'var(--text-muted)' }}
+      >
+        <span className="font-semibold" style={{ color: 'var(--text-secondary)' }}>
+          v{APP_CONFIG.version}
+        </span>
+        <span aria-hidden="true">·</span>
+        <span className="underline underline-offset-2">Notas de la versión</span>
+      </button>
+
+      <ChangelogSheet
+        open={changelogOpen}
+        onClose={() => setChangelogOpen(false)}
+      />
     </div>
   )
 }
