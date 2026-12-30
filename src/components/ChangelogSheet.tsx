@@ -1,5 +1,5 @@
 import React from 'react'
-import { Bot, History } from 'lucide-react'
+import { History } from 'lucide-react'
 import { APP_CONFIG } from '../core'
 import { CHANGELOG, type ReleaseNoteType } from '../data/changelog'
 import { BottomSheet } from './ui'
@@ -62,7 +62,7 @@ export const ChangelogSheet: React.FC<ChangelogSheetProps> = ({ open, onClose })
           v{APP_CONFIG.version}
         </span>
       }
-      subtitle="Historial de funciones, mejoras y correcciones publicadas."
+      subtitle="Novedades, mejoras y correcciones recientes."
     >
       <div className="p-4 sm:p-5 pb-safe space-y-3 overflow-y-auto overscroll-contain sheet-scroll">
         {CHANGELOG.map((release, idx) => {
@@ -93,16 +93,6 @@ export const ChangelogSheet: React.FC<ChangelogSheetProps> = ({ open, onClose })
                         style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
                       >
                         Actual
-                      </span>
-                    )}
-                    {release.source === 'auto' && (
-                      <span
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold"
-                        style={{ background: 'var(--bg-pill)', color: 'var(--text-secondary)' }}
-                        title="Mejora generada por la tarea automatizada diaria"
-                      >
-                        <Bot className="w-2.5 h-2.5" aria-hidden="true" />
-                        Auto
                       </span>
                     )}
                   </div>
@@ -141,10 +131,6 @@ export const ChangelogSheet: React.FC<ChangelogSheetProps> = ({ open, onClose })
             </article>
           )
         })}
-
-        <div className="pt-1 pb-1 text-center text-[11px]" style={{ color: 'var(--text-muted)' }}>
-          Las mejoras de la tarea automatizada diaria se identifican con la etiqueta «Auto».
-        </div>
       </div>
     </BottomSheet>
   )

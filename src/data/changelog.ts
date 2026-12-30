@@ -10,20 +10,35 @@ export interface ReleaseEntry {
   version: string
   /** Fecha de publicación en formato YYYY-MM-DD */
   date: string
-  /** Título breve de la versión */
+  /** Título breve y comprensible para el usuario final */
   title: string
-  /** Origen: cambio manual o mejora propuesta por la tarea automatizada diaria */
+  /** Origen interno opcional (no se muestra al público) */
   source?: 'manual' | 'auto'
-  /** Lista concisa de mejoras, funciones o correcciones */
+  /**
+   * Lista concisa orientada al público general.
+   * No incluyas nombres de componentes internos, librerías, pruebas, CI ni detalles de código.
+   */
   changes: readonly ReleaseNoteItem[]
 }
 
 /**
- * Fuente única de verdad del versionado y notas de parche de Calendar Finance.
+ * Fuente única de verdad del versionado y notas de versión públicas de Calendar Finance.
  * Ordenado de la versión más reciente a la más antigua.
  * Este módulo no debe importar nada de src/core para evitar ciclos.
  */
 export const CHANGELOG: readonly ReleaseEntry[] = [
+  {
+    version: '1.22.2',
+    date: '2026-12-30',
+    title: 'Notas de versión más claras',
+    source: 'manual',
+    changes: [
+      {
+        type: 'improve',
+        text: 'Simplificamos las notas de versión con lenguaje sencillo y sin detalles técnicos internos.',
+      },
+    ],
+  },
   {
     version: '1.22.1',
     date: '2026-12-30',
@@ -32,63 +47,59 @@ export const CHANGELOG: readonly ReleaseEntry[] = [
     changes: [
       {
         type: 'improve',
-        text: 'Acceso rápido a la versión en la parte superior de Bóveda, sin necesidad de desplazarse hasta abajo.',
+        text: 'Acceso rápido a la versión actual en la parte superior de Bóveda, sin desplazarte hasta abajo.',
       },
       {
         type: 'improve',
-        text: 'Enlace discreto con la versión actual y acceso a las notas en la pantalla de inicio de sesión.',
+        text: 'Enlace discreto con la versión actual en la pantalla de inicio de sesión.',
       },
     ],
   },
   {
     version: '1.22.0',
     date: '2026-12-30',
-    title: 'Notas de versión y control de cambios',
+    title: 'Historial de novedades',
     source: 'manual',
     changes: [
       {
         type: 'feat',
-        text: 'Panel «Notas de la versión» en Bóveda con historial de mejoras, funciones y correcciones.',
+        text: 'Nueva sección «Notas de la versión» en Bóveda para consultar qué incluye cada actualización.',
       },
       {
         type: 'improve',
-        text: 'Versión unificada entre la app, package.json y el caché de la PWA (v22).',
-      },
-      {
-        type: 'improve',
-        text: 'Soporte para etiqueta «Auto» en el historial y prueba en CI que valida la sincronía de versión.',
+        text: 'Aviso discreto cuando hay mejoras nuevas que aún no has revisado.',
       },
     ],
   },
   {
     version: '1.21.0',
     date: '2026-12-30',
-    title: 'OCR local, multimoneda e importador CSV',
+    title: 'Escaneo de recibos, multimoneda e importación',
     source: 'manual',
     changes: [
       {
         type: 'feat',
-        text: 'Escaneo local de recibos con Tesseract.js (sin enviar imágenes a servidores externos).',
+        text: 'Escaneo de recibos directo en tu dispositivo, sin enviar imágenes a servidores externos.',
       },
       {
         type: 'feat',
-        text: 'Conversión multimoneda con tasas de respaldo offline y actualización opcional.',
+        text: 'Conversión automática entre monedas con respaldo sin conexión y actualización opcional.',
       },
       {
         type: 'feat',
-        text: 'Importación de estados de cuenta CSV con detección automática de duplicados.',
+        text: 'Importación de movimientos desde archivos CSV detectando posibles duplicados.',
       },
       {
         type: 'feat',
-        text: 'Metas de ahorro y sobres de presupuesto por categoría en Estadísticas.',
+        text: 'Metas de ahorro y límites de presupuesto por categoría en Estadísticas.',
       },
       {
         type: 'feat',
-        text: 'Desbloqueo rápido con biometría (WebAuthn) o PIN local en dispositivos confiables.',
+        text: 'Desbloqueo rápido con Face ID, huella o PIN en tus dispositivos de confianza.',
       },
       {
         type: 'feat',
-        text: 'Notificaciones Push con Supabase, atajo rápido en PWA y snapshot para widgets.',
+        text: 'Recordatorios de pago por notificación y atajo rápido para registrar movimientos.',
       },
     ],
   },
@@ -100,27 +111,27 @@ export const CHANGELOG: readonly ReleaseEntry[] = [
     changes: [
       {
         type: 'feat',
-        text: 'Entrada rápida por texto o voz para detectar monto, fecha y tipo de movimiento.',
+        text: 'Escribe o dicta un gasto o ingreso y la app detecta el monto, la fecha y el tipo automáticamente.',
       },
       {
         type: 'improve',
-        text: 'Diagnóstico mensual local y mejor limpieza de verbos en español al interpretar notas.',
+        text: 'Diagnóstico mensual más claro y mejor comprensión de frases cotidianas en español.',
       },
     ],
   },
   {
     version: '1.19.0',
     date: '2026-12-29',
-    title: 'Base modular y suite de pruebas',
+    title: 'Navegación más fluida',
     source: 'manual',
     changes: [
       {
         type: 'improve',
-        text: 'Primitivas reutilizables (BottomSheet, MoneyInput, ToggleSwitch) y carga diferida de vistas.',
+        text: 'Pantalla de acceso más clara y controles más consistentes en toda la app.',
       },
       {
         type: 'improve',
-        text: 'Pulido visual V1b en la pantalla de acceso y pruebas unitarias con Vitest.',
+        text: 'Carga más rápida al cambiar entre Calendario, Movimientos, Estadísticas y Bóveda.',
       },
     ],
   },
@@ -132,23 +143,23 @@ export const CHANGELOG: readonly ReleaseEntry[] = [
     changes: [
       {
         type: 'feat',
-        text: 'Botón para reiniciar saldo y proyecciones desde hoy conservando pagos recurrentes.',
+        text: 'Opción para reiniciar tu saldo y proyecciones desde hoy conservando tus pagos recurrentes.',
       },
     ],
   },
   {
     version: '1.17.0',
     date: '2026-12-25',
-    title: 'Pagos únicos pasados y modo demo',
+    title: 'Pagos únicos y modo demo',
     source: 'manual',
     changes: [
       {
         type: 'fix',
-        text: 'Evita volver a descontar gastos únicos pasados marcados como pagados en el divisor.',
+        text: 'Los gastos únicos pasados ya marcados como pagados no se vuelven a descontar al repartir tu saldo.',
       },
       {
         type: 'feat',
-        text: 'Modo demo en 1 clic en memoria e integración continua (CI) en GitHub Actions.',
+        text: 'Modo demo para explorar la app en un toque sin crear una cuenta.',
       },
     ],
   },
@@ -160,27 +171,27 @@ export const CHANGELOG: readonly ReleaseEntry[] = [
     changes: [
       {
         type: 'feat',
-        text: 'Hoja «¿Cuánto tienes hoy?» para apartar pagos pendientes y sugerir cómo usar lo libre.',
+        text: 'Herramienta «¿Cuánto tienes hoy?» para apartar pagos pendientes y ver qué hacer con tu dinero libre.',
       },
     ],
   },
   {
     version: '1.15.0',
     date: '2026-12-25',
-    title: 'Rediseño V1b y Estadísticas',
+    title: 'Estadísticas y vista renovada',
     source: 'manual',
     changes: [
       {
         type: 'improve',
-        text: 'Rediseño de Estadísticas, tarjeta de ahorro inteligente y lista agrupada por día.',
+        text: 'Estadísticas renovadas, tarjeta de ahorro inteligente y lista de pagos agrupada por día.',
       },
       {
         type: 'improve',
-        text: 'Hero de balance minimalista con tarjeta plegable, dock difuminado y ayudas InfoTip.',
+        text: 'Resumen de balance más limpio, tarjeta de ahorro desplegable y ayudas contextuales «?».',
       },
       {
         type: 'feat',
-        text: 'Opción de ingreso único y opción para sumar un ingreso directo al ahorro.',
+        text: 'Ahora puedes registrar ingresos únicos o enviarlos directamente a tu ahorro.',
       },
     ],
   },
@@ -192,11 +203,11 @@ export const CHANGELOG: readonly ReleaseEntry[] = [
     changes: [
       {
         type: 'feat',
-        text: 'Planificador de ahorro considerando despensa, transporte, salidas y antojos.',
+        text: 'Planificador de ahorro que contempla despensa, transporte, salidas y antojos.',
       },
       {
         type: 'feat',
-        text: 'Fecha de inicio de ahorro con prorrateo real para evitar metas irreales a mitad de mes.',
+        text: 'Elige desde cuándo empiezas a ahorrar para calcular metas reales a mitad de mes.',
       },
     ],
   },
@@ -208,31 +219,31 @@ export const CHANGELOG: readonly ReleaseEntry[] = [
     changes: [
       {
         type: 'feat',
-        text: 'Seguimiento de ingresos, balance neto, gráfica comparativa y proyección a 12 meses.',
+        text: 'Control de ingresos, balance neto, gráfica comparativa y proyección anual a 12 meses.',
       },
       {
         type: 'feat',
-        text: 'Ciclos quincenal y catorcenal, ajuste por fecha (+1 día en meses de 31) y marcas de México.',
+        text: 'Ciclos quincenal y catorcenal, ajuste del día extra en meses de 31 días y logos de marcas locales.',
       },
       {
         type: 'fix',
-        text: 'Corrección de desbordes en selectores de fecha en iOS y preservación de historial.',
+        text: 'Correcciones de acomodo en selectores de fecha para pantallas de iPhone.',
       },
     ],
   },
   {
     version: '1.12.0',
     date: '2026-12-24',
-    title: 'Bóveda confiable y gestos',
+    title: 'Dispositivos de confianza y gestos',
     source: 'manual',
     changes: [
       {
         type: 'feat',
-        text: 'Recordar dispositivo confiable con clave no exportable en IndexedDB.',
+        text: 'Recuerda tu dispositivo de confianza para entrar sin escribir siempre tu frase maestra.',
       },
       {
         type: 'feat',
-        text: 'Deslizar para actuar, aviso para deshacer, actualización discreta PWA y recuperación por correo.',
+        text: 'Desliza para actuar, deshaz acciones al instante, actualiza con un toque y recupera tu contraseña por correo.',
       },
     ],
   },
@@ -244,11 +255,11 @@ export const CHANGELOG: readonly ReleaseEntry[] = [
     changes: [
       {
         type: 'feat',
-        text: 'Calendario animado de suscripciones y gastos con cifrado Zero-Knowledge (AES-256-GCM).',
+        text: 'Calendario animado para organizar suscripciones, gastos y recordatorios con cifrado privado.',
       },
       {
         type: 'improve',
-        text: 'Políticas RLS endurecidas y search_path protegido en Supabase.',
+        text: 'Protección reforzada para mantener tu información privada y aislada por cuenta.',
       },
     ],
   },
